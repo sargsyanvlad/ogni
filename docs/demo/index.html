@@ -35,12 +35,12 @@ h1{font:700 clamp(30px,4vw,44px)/1.05 Ubuntu,sans-serif;letter-spacing:-.02em;ma
 .page{display:grid;gap:14px;padding:14px;min-height:500px}
 .card{background:linear-gradient(180deg,#121924,#0a0e15);border:1px solid #ffffff14;border-radius:12px;padding:16px;position:relative}
 .card h3{margin:0 0 12px;font:700 13px Ubuntu,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
-.show{grid-template-columns:minmax(0,.8fr) minmax(0,1.45fr) minmax(0,.95fr)}
+.show{grid-template-columns:minmax(0,.62fr) minmax(0,1.7fr) minmax(0,.9fr)}
 .carbox{display:grid;place-items:center}
 .carbox svg{width:100%;max-width:300px;height:auto;display:block}
-.fx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.fxc{background:#ffffff08;border:1px solid #ffffff18;border-radius:10px;padding:12px 14px;text-align:left;color:var(--ink);cursor:pointer;min-height:104px;font-family:Ubuntu,sans-serif}
-.fxc b{display:block;font-size:20px;font-weight:700;margin-bottom:4px}.fxc span{font-size:14px;color:var(--dim);line-height:1.35;display:block}
+.fx{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.fxc{background:#ffffff08;border:1px solid #ffffff18;border-radius:10px;padding:10px 11px;text-align:left;color:var(--ink);cursor:pointer;min-height:96px;font-family:Ubuntu,sans-serif;min-width:0}
+.fxc b{display:block;font-size:16px;font-weight:700;margin-bottom:4px}.fxc span{font-size:12.5px;color:var(--dim);line-height:1.35;display:block}
 .fxc.on{border:2px solid var(--red);background:#ef2b2d29;box-shadow:inset 0 -3px 0 var(--red)}
 .fxc.off b{color:#8a95a6cc}.fxc.off span{color:#ffb020d9}
 .lbl{font:700 15px Ubuntu,sans-serif;color:var(--dim);margin:12px 0 6px}
@@ -209,9 +209,10 @@ const has = (r, id) => !!r[id], first = (r, ids) => ids.find((id) => has(r, id))
 const pair = (r, ps) => { const p = ps.find((x) => has(r, x[0]) && has(r, x[1])); return p ? { L: p[0], R: p[1] } : null; };
 const HEAD = [['flm.L.0','flm.R.0'],['fn.cornerLeft','fn.cornerRight'],['fn.parkLeft','fn.parkRight'],['fn.indLeft','fn.indRight']];
 const SIDE = [['fn.indLeft','fn.indRight'],['fn.cornerLeft','fn.cornerRight'],['fn.parkLeft','fn.parkRight'],['flm.L.0','flm.R.0']];
+const SIDE_FLASH = [['flm.L.0','flm.R.0'],['fn.cornerLeft','fn.cornerRight']];
 const FLASH = ['fn.high','fn.fog','fn.low'], FRONT = ['fn.high','fn.low','fn.drl','fn.fog','fn.position'], REAR = ['fn.brake','fn.reverse','fn.rearFog'], BEAT = ['fn.brake','fn.high','fn.fog'];
 const dark = (ms) => ({ on: [], ms });
-const scaled = (fr, sp) => fr.map((f) => ({ on: f.on.filter(Boolean), ms: Math.max(120, Math.round(f.ms * (SPEED[sp] || 1))) }));
+const scaled = (fr, sp) => fr.map((f) => ({ on: f.on.filter(Boolean), ms: Math.max(200, Math.round(f.ms * (SPEED[sp] || 1))) }));
 const chans = (r, s) => Object.keys(r).filter((id) => r[id].kind === 'flm' && r[id].addr === (s === 'L' ? 0x43 : 0x44) && r[id].item > 0).sort((a, b) => r[a].item - r[b].item);
 const sweepOrder = (r) => { const l = chans(r, 'L'), rr = chans(r, 'R');
   return (l.length ? l : [first(r, ['fn.cornerLeft']), first(r, ['flm.L.0','fn.indLeft'])].filter(Boolean)).concat([first(r, ['fn.fog','fn.high'])].filter(Boolean),
@@ -220,14 +221,15 @@ const countOrder = (r) => ['fn.position','fn.drl','fn.low','fn.high','fn.fog','f
 let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const FX = [
   ['wigwag','Wig-wag','Left and right in turn', (r) => pair(r, HEAD) ? null : 'needs a left and a right front lamp', (r) => { const p = pair(r, HEAD); return [{ on: [p.L], ms: 400 }, { on: [p.R], ms: 400 }]; }],
-  ['strobe','Strobe','Short white flashes up front', (r) => first(r, FLASH) ? null : 'needs the high beam, fog or low beam', (r) => { const f = first(r, FLASH); return [{ on: [f], ms: 120 }, dark(200), { on: [f], ms: 120 }, dark(600)]; }],
-  ['police','Police','Three flashes left, three right', (r) => pair(r, HEAD) ? null : 'needs a left and a right front lamp', (r) => { const p = pair(r, HEAD), o = []; ['L','R'].forEach((s) => { for (let i = 0; i < 3; i++) o.push({ on: [p[s]], ms: 130 }, dark(130)); o.push(dark(250)); }); return o; }],
+  ['strobe','Strobe','Fast white flashes up front, four and a pause', (r) => first(r, FLASH) ? null : 'needs the high beam, fog or low beam', (r) => { const f = first(r, FLASH), o = []; for (let i = 0; i < 4; i++) o.push({ on: [f], ms: 200 }, dark(200)); o.push(dark(700)); return o; }],
+  ['police','Police','Three flashes left, three right', (r) => pair(r, HEAD) ? null : 'needs a left and a right front lamp', (r) => { const p = pair(r, HEAD), o = []; ['L','R'].forEach((s) => { for (let i = 0; i < 3; i++) o.push({ on: [p[s]], ms: 200 }, dark(200)); o.push(dark(300)); }); return o; }],
+  ['double','Double flash','Two short flashes left, then two right', (r) => pair(r, SIDE_FLASH) ? null : 'needs both headlamps seen lit (Lights) or the cornering lights', (r) => { const p = pair(r, SIDE_FLASH), o = []; ['L','R'].forEach((s) => o.push({ on: [p[s]], ms: 200 }, dark(200), { on: [p[s]], ms: 200 }, dark(500))); return o; }],
   ['wave','Front to rear','A wave from the headlights to the tail', (r) => first(r, FRONT) && first(r, REAR) ? null : 'needs a front and a rear lamp', (r) => { const sd = pair(r, SIDE), mid = has(r, 'fn.hazard') ? ['fn.hazard'] : sd ? [sd.L, sd.R] : []; const o = [{ on: [first(r, FRONT)], ms: 380 }]; if (mid.length) o.push({ on: mid, ms: 380 }); o.push({ on: [first(r, REAR)], ms: 380 }); if (has(r, 'fn.reverse') && first(r, REAR) !== 'fn.reverse') o.push({ on: ['fn.reverse'], ms: 380 }); o.push(dark(500)); return o; }],
-  ['heartbeat','Heartbeat','Lub-dub, on the brake lights or up front', (r) => first(r, BEAT) ? null : 'needs the brake lights or a front lamp', (r) => { const b = first(r, BEAT); return [{ on: [b], ms: 150 }, dark(160), { on: [b], ms: 260 }, dark(800)]; }],
+  ['heartbeat','Heartbeat','Lub-dub, on the brake lights or up front', (r) => first(r, BEAT) ? null : 'needs the brake lights or a front lamp', (r) => { const b = first(r, BEAT); return [{ on: [b], ms: 200 }, dark(200), { on: [b], ms: 300 }, dark(900)]; }],
   ['sweep','Sweep','A light running across the front and back', (r) => sweepOrder(r).length >= 3 ? null : 'needs three front lamps', (r) => { const o = sweepOrder(r); return o.concat(o.slice(1, -1).reverse()).map((id) => ({ on: [id], ms: 260 })); }],
-  ['sparkle','Sparkle','One lamp at a time, at random', (r) => Object.keys(r).length >= 3 ? null : 'needs three lamps', (r) => { const ids = Object.keys(r), o = []; seed = 7; let last = null; for (let i = 0; i < 24; i++) { let id = ids[Math.floor(rnd() * ids.length) % ids.length]; if (id === last && ids.length > 1) id = ids[(ids.indexOf(id) + 1) % ids.length]; o.push({ on: [id], ms: 220 }, dark(120)); last = id; } return o; }],
+  ['sparkle','Sparkle','One lamp at a time, at random', (r) => Object.keys(r).length >= 3 ? null : 'needs three lamps', (r) => { const ids = Object.keys(r), o = []; seed = 7; let last = null; for (let i = 0; i < 24; i++) { let id = ids[Math.floor(rnd() * ids.length) % ids.length]; if (id === last && ids.length > 1) id = ids[(ids.indexOf(id) + 1) % ids.length]; o.push({ on: [id], ms: 250 }, dark(200)); last = id; } return o; }],
   ['countup','Count up','Lights come on one after another, then all go dark', (r) => countOrder(r).length >= 3 ? null : 'needs three lamps', (r) => { const o = countOrder(r), f = []; for (let i = 1; i <= o.length; i++) f.push({ on: o.slice(0, i), ms: 520 }); f.push(dark(900)); return f; }],
-  ['dance','Indicator dance','Indicators left, right, both', (r) => pair(r, [['fn.indLeft','fn.indRight']]) ? null : 'needs both indicators', (r) => { const b = has(r, 'fn.hazard') ? ['fn.hazard'] : ['fn.indLeft','fn.indRight']; return [{ on: ['fn.indLeft'], ms: 300 }, dark(120), { on: ['fn.indRight'], ms: 300 }, dark(120), { on: b, ms: 300 }, dark(120), { on: b, ms: 300 }, dark(500)]; }],
+  ['dance','Indicator dance','Indicators left, right, both', (r) => pair(r, [['fn.indLeft','fn.indRight']]) ? null : 'needs both indicators', (r) => { const b = has(r, 'fn.hazard') ? ['fn.hazard'] : ['fn.indLeft','fn.indRight']; return [{ on: ['fn.indLeft'], ms: 300 }, dark(200), { on: ['fn.indRight'], ms: 300 }, dark(200), { on: b, ms: 300 }, dark(200), { on: b, ms: 300 }, dark(500)]; }],
 ].map((e) => ({ id: e[0], name: e[1], blurb: e[2], needs: e[3], build: e[4] }));
 const framesOf = (fx, r) => scaled(fx.build(r), st.speed);
 
@@ -413,8 +415,10 @@ function qr() { let x = 99, s = '<svg viewBox="0 0 29 29" class="qr" shape-rende
   return s + fin(2, 2) + fin(20, 2) + fin(2, 20) + '</svg>'; }
 function pPhone() {
   return '<div class="card" style="display:grid;place-items:center;gap:8px"><h3 style="justify-self:start">Scan with the phone</h3>' + qr() + '<span style="color:var(--dim);font-size:13px">Sample code: the real one carries a new token at every start.</span></div>' +
-    '<div class="card"><h3>Phone remote</h3><p style="font-size:18px">1&nbsp; Turn on the car\'s Wi-Fi hotspot and connect the phone to it.<br>2&nbsp; Scan the code.<br>3&nbsp; The phone has every button of this screen, and the same checks.</p>' +
-    '<div class="chk"><span class="dot ok"></span>Phone server in Ogni: listening</div><div class="chk"><span class="dot ok"></span>Phone port on the hotspot (Ogni phone port): open</div><div class="chk"><span class="dot ok"></span>1 phone connected</div>' +
+    '<div class="card"><h3>Phone remote</h3><p style="font-size:18px">1&nbsp; Connect the phone to the car\'s Wi-Fi: the network wireless CarPlay uses, or the car\'s hotspot.<br>2&nbsp; Not the phone\'s own hotspot: from there the phone cannot reach apps on the car.<br>3&nbsp; Scan the code (or type the address). The phone gets the same buttons and the same checks.</p>' +
+    '<div class="chk"><span class="dot ok"></span>Phone server in Ogni: listening on port 18930</div><div class="chk"><span class="dot ok"></span>Phone port (Store tool ogni-net): open on the car\'s Wi-Fi</div>' +
+    '<div class="chk"><span class="dot ok"></span>Car\'s Wi-Fi: wlan_bridge 172.16.222.97</div><div class="chk"><span class="dot ok"></span>Reached the port: 214 packets</div>' +
+    '<div class="chk"><span class="dot ok"></span>Requests in Ogni: 37, the last 2 s ago: answered</div><div class="chk"><span class="dot ok"></span>1 phone connected</div>' +
     '<p class="mono" style="color:var(--dim)">http://172.16.222.97:18930/?t=…</p></div>';
 }
 function pCar() {

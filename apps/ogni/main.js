@@ -268,7 +268,7 @@ mgu.run({
                 trace: app.link.trace.slice(-12),
                 welcome: { sides: w.sides, view: { L: app.welcomeView('L'), R: app.welcomeView('R') }, reading: w.reading, speed: w.speed,
                     peak: w.peak, mirror: w.mirror, note: w.note, noteKind: w.noteKind },
-                remote: { url: app.remote.url(), listening: app.remote.listening, error: app.remote.error, helper: app.remote.helper, phones: app.remote.phones() },
+                remote: app.remote.status(),
             });
         }
 

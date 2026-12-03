@@ -5,17 +5,20 @@
  * Every PROBE_MS it asks Ogni's health URL on the head unit itself (http://127.0.0.1:18930/.ogni-health, which
  * answers 200 with "X-Ogni: 1" only to the head unit). While it answers, the firewall rule is kept (checked again
  * every KEEP_MS: a firewall reload drops it); while it does not, the rule is removed (checked every CLOSED_MS).
- * Its state for the app: http://127.0.0.1:18931/status -> { ready, listening, interface, port, error }.
+ * Its state for the app: http://127.0.0.1:18931/status -> { version, ready, listening, interface, port, packets, error }.
+ * packets: what the rule has accepted since it was put in (its nft counter), read every COUNT_MS while Ogni answers.
+ * A tool the Store installs starts at the next start of the head unit: until then there is no status at all.
  * It removes the rule when it starts (a stale one) and when it stops. Runs as root (systemd unit ogni-net.service).
  */
 const http = require('http');
 const fw = require('./firewall');
 
-const PROBE_MS = 2500, KEEP_MS = 20000, CLOSED_MS = 30000;
+const VERSION = '0.1.1';
+const PROBE_MS = 2500, KEEP_MS = 20000, CLOSED_MS = 30000, COUNT_MS = 5000;
 const STATUS_PORT = 18931;
 
-const state = { ready: false, listening: false, interface: fw.IFACE, port: fw.PORT, error: null };
-let lastCheck = 0, busy = false, stopping = false, timer = null, statusServer = null;
+const state = { version: VERSION, ready: false, listening: false, interface: fw.IFACE, port: fw.PORT, packets: null, error: null };
+let lastCheck = 0, lastCount = 0, busy = false, stopping = false, timer = null, statusServer = null;
 
 function log(msg) { console.log('[ogni-net] ' + msg); }
 
@@ -39,14 +42,18 @@ async function tick() {
         state.listening = up;
         if (up && (changed || !state.ready || now - lastCheck >= KEEP_MS)) {
             const r = await fw.open();
-            lastCheck = now;
+            lastCheck = lastCount = now;
             if (r.changed || r.ok !== state.ready) log(r.ok ? 'port ' + fw.PORT + ' open on ' + fw.IFACE : 'could not open the port: ' + r.error);
-            state.ready = r.ok; state.error = r.error;
+            state.ready = r.ok; state.error = r.error; state.packets = r.packets;
+        } else if (up && state.ready && now - lastCount >= COUNT_MS) {
+            const s = await fw.inspect();
+            lastCount = now;
+            if (s.handles.length) state.packets = s.packets;
         } else if (!up && (changed || now - lastCheck >= CLOSED_MS)) {
             const r = await fw.close();
             lastCheck = now;
             if (r.changed) log('port closed (Ogni is not answering)');
-            state.ready = false; state.error = r.ok ? 'Ogni is not running' : r.error;
+            state.ready = false; state.packets = null; state.error = r.ok ? 'Ogni is not running' : r.error;
         }
     } catch (e) {
         state.ready = false; state.error = String(e && e.message || e);
@@ -83,7 +90,7 @@ async function stop() {
     log(r.ok ? 'stopped, port closed' : 'stopped, closing the port failed: ' + r.error);
 }
 
-module.exports = { start, stop, tick, state };
+module.exports = { start, stop, tick, state, VERSION };
 
 if (require.main === module) {
     const quit = () => {

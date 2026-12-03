@@ -163,7 +163,7 @@ const DISCLAIMER = [
 
 /** Track mode switched on, its disclaimer not yet accepted: the disclaimer over the effects, and two answers. */
 function trackAsk(cv, t, a) {
-    const x = 470, y = TOP, w = 1106, h = BOTTOM - TOP;
+    const x = 380, y = TOP, w = 1196, h = BOTTOM - TOP;
     cv.card(x, y, w, h, 12, [[0, '#2a0b0e'], [1, '#12070a']]);
     cv.strokeRoundRect(x, y, w, h, 12, 2, RED);
     cv.fillRect(x + 24, y + 26, 6, 40, RED);
@@ -177,20 +177,20 @@ function trackAsk(cv, t, a) {
 function pageShow(cv, t, v, a) {
     // the car, lit as the show (or its preview) lights it
     const track = v.track && v.track.active;
-    card(cv, 24, TOP, 430, BOTTOM - TOP, track ? 'Track mode' : v.running ? 'On the car' : v.scanned ? 'Preview' : 'Preview (a G05, until you scan)', t);
+    card(cv, 24, TOP, 340, BOTTOM - TOP, track ? 'Track mode' : v.running ? 'On the car' : v.scanned ? 'Preview' : 'Preview (before a scan)', t);
     if (track) cv.fillRect(24 + 20, TOP + 38, 120, 3, RED);
-    drawCar(cv, t, 144, 186, 190, 312, v.lamps, v.litShow, null, true);
+    drawCar(cv, t, 99, 186, 190, 312, v.lamps, v.litShow, null, true);
     if (v.track && v.track.on && !v.track.accepted && !v.running) { trackAsk(cv, t, a); return; }
-    // effects
-    card(cv, 470, TOP, 660, BOTTOM - TOP, 'Effect', t);
-    const cw = 200, ch = 132, gx = 490, gy = 90;
+    // effects: four to a row, three rows
+    card(cv, 380, TOP, 750, BOTTOM - TOP, 'Effect', t);
+    const cw = 171, ch = 128, gx = 398, gy = 86;
     v.effects.forEach((e, i) => {
-        const cx = gx + (i % 3) * (cw + 10), cy = gy + Math.floor(i / 3) * (ch + 10), on = e.id === v.prefs.effect, off = !!e.why;
+        const cx = gx + (i % 4) * (cw + 10), cy = gy + Math.floor(i / 4) * (ch + 10), on = e.id === v.prefs.effect, off = !!e.why;
         cv.roundRect(cx, cy, cw, ch, 10, on ? withAlpha(RED, 0.16) : '#ffffff08');
         cv.strokeRoundRect(cx, cy, cw, ch, 10, on ? 2 : 1, on ? RED : '#ffffff18');
         if (on) cv.fillRect(cx + 14, cy + ch - 5, cw - 28, 3, RED);
-        cv.text(e.name, cx + 16, cy + 40, 24, off ? withAlpha(t.dim, 0.8) : t.text, { font: 'bold' });
-        wrap(cv, e.why || e.blurb, cx + 16, cy + 70, cw - 28, 17, 22, off ? withAlpha(WARN, 0.85) : t.dim, 3);
+        cv.text(fitText(cv, e.name, 21, cw - 26, { font: 'bold' }), cx + 14, cy + 36, 21, off ? withAlpha(t.dim, 0.8) : t.text, { font: 'bold' });
+        wrap(cv, e.why || e.blurb, cx + 14, cy + 64, cw - 26, 16, 20, off ? withAlpha(WARN, 0.85) : t.dim, 3);
         tap(cv, cx, cy, cw, ch, () => a.pick(e.id), 'fx:' + e.id, 10);
     });
     // how, and go
@@ -212,8 +212,9 @@ function pageShow(cv, t, v, a) {
     }
     const why = v.running ? null : v.why || (v.scanned ? null : 'Scan the car first (Car page)');
     noteLine(cv, t, 1166, 362, 390, v.running ? v.note : why || v.note, v.running ? v.noteKind : why ? 'warn' : v.noteKind);
-    if (v.running) btn(cv, t, 1166, 386, 390, 96, 'STOP', a.stop, { color: '#ffffff', size: 34, key: 'stop' });
-    else btn(cv, t, 1166, 386, 390, 96, 'START', a.start, { primary: true, busy: !!why, size: 34, key: 'start' });
+    if (v.running) btn(cv, t, 1166, 378, 390, 92, 'STOP', a.stop, { color: '#ffffff', size: 34, key: 'stop' });
+    else btn(cv, t, 1166, 378, 390, 92, 'START', a.start, { primary: true, busy: !!why, size: 34, key: 'start' });
+    cv.text(fitText(cv, 'Light switch at 0: the car\'s own lights stay out of the show', 15, 390), 1166, 496, 15, withAlpha(t.dim, 0.85));
 }
 
 function wrap(cv, text, x, y, w, size, lh, colour, maxLines) {
@@ -313,26 +314,47 @@ function pageWelcome(cv, t, v, a, now) {
         1132, 444, 424, 15, 20, w.noteKind === 'warn' ? WARN : w.noteKind === 'ok' ? OK : t.dim, 3);
 }
 
-function pagePhone(cv, t, v) {
-    const r = v.remote;
+/** One link of the chain from the phone to Ogni: a dot, what it is, and how it stands (or what to do). */
+function chainLine(cv, t, y, ok, title, detail, kind) {
+    dot(cv, 592, y - 7, ok);
+    cv.text(title, 612, y, 20, t.text, { font: 'bold' });
+    const tw = cv.textWidth(title, 20, { font: 'bold' });
+    if (detail) cv.text(fitText(cv, detail, 18, 940 - tw), 624 + tw, y, 18, ok ? t.dim : kind === 'dim' ? t.dim : WARN);
+}
+
+const ago = (ms) => (ms < 60000 ? Math.max(1, Math.round(ms / 1000)) + ' s ago' : Math.round(ms / 60000) + ' min ago');
+
+function pagePhone(cv, t, v, a, at) {
+    const r = v.remote, h = r.helper || {}, seen = r.seen || { n: 0 }, now = at || Date.now();
     card(cv, 24, TOP, 520, BOTTOM - TOP, 'Scan with the phone', t);
     if (r.url && r.listening) {
-        const q = qrCode(r.url), n = q.size + 8, s = Math.floor(380 / n), size = n * s, x = 24 + (520 - size) / 2, y = 100;
+        const q = qrCode(r.url), n = q.size + 8, s = Math.floor(340 / n), size = n * s, x = 24 + (520 - size) / 2, y = 92;
         cv.roundRect(x - 6, y - 6, size + 12, size + 12, 10, '#ffffff');
         for (let yy = 0; yy < q.size; yy++) for (let xx = 0; xx < q.size; xx++) if (q.get(xx, yy)) cv.fillRect(x + (xx + 4) * s, y + (yy + 4) * s, s, s, '#000000');
+        // the address to type, when the camera will not open it: the token on its own line
+        const cut = r.url.indexOf('?');
+        cv.text(r.url.slice(0, cut), 284, y + size + 40, 20, t.text, { align: 'center', font: 'bold' });
+        cv.text(fitText(cv, r.url.slice(cut), 16, 480), 284, y + size + 66, 16, t.dim, { align: 'center' });
     } else cv.text(r.error ? 'Phone server: ' + r.error : 'Starting the phone server...', 48, 140, 22, WARN, { font: 'bold' });
     card(cv, 560, TOP, 1016, BOTTOM - TOP, 'Phone remote', t);
-    const steps = [
-        '1  Turn on the car\'s Wi-Fi hotspot and connect the phone to it.',
-        '2  Scan the code. The link works until Ogni restarts.',
-        '3  The phone has every button of this screen, and the same checks: P, speed 0, allowed.',
-    ];
-    steps.forEach((s, i) => cv.text(s, 584, 100 + i * 38, 21, t.text));
-    cv.text(fitText(cv, r.url || '', 18, 960), 584, 236, 18, t.dim);
-    dot(cv, 592, 284, r.listening); cv.text('Phone server in Ogni' + (r.listening ? ': listening' : ''), 612, 291, 20, t.text);
-    dot(cv, 592, 324, r.helper.ready); cv.text('Phone port on the hotspot (Store tool "Ogni phone port")' + (r.helper.ready ? ': open' : ''), 612, 331, 20, t.text);
-    if (!r.helper.ready && r.helper.error) cv.text(fitText(cv, r.helper.error, 18, 930), 612, 358, 18, WARN);
-    dot(cv, 592, 394, r.phones > 0); cv.text(r.phones > 0 ? r.phones + ' phone' + (r.phones > 1 ? 's' : '') + ' connected' : 'No phone yet', 612, 401, 20, t.text);
+    [
+        '1  Connect the phone to the car\'s Wi-Fi: the network wireless CarPlay uses, or the car\'s hotspot.',
+        '2  Not the phone\'s own hotspot: on that network the phone cannot reach apps on the car.',
+        '3  Scan the code (or type the address). The phone gets the same buttons and the same checks.',
+    ].forEach((line, i) => cv.text(fitText(cv, line, 19, 966), 584, 104 + i * 32, 19, t.text));
+    let y = 222;
+    const line = (ok, title, detail, kind) => { chainLine(cv, t, y, ok, title, detail, kind); y += 46; };
+    line(r.listening, 'Phone server in Ogni', r.listening ? 'listening on port ' + (r.url ? r.url.split(':')[2].split('/')[0] : '') : r.error || 'not listening');
+    line(!!h.ready, 'Phone port (Store tool ogni-net)', h.ready ? 'open on the car\'s Wi-Fi' + (h.version ? ' · ' + h.version : '') : h.error || 'not open');
+    line(!!r.wifi, 'Car\'s Wi-Fi', r.wifi ? 'wlan_bridge ' + r.wifi : 'no address: switch the car\'s hotspot on, or connect wireless CarPlay');
+    if (h.ready) {
+        const p = h.packets;
+        line(p > 0, 'Reached the port', p === null || p === undefined ? 'not counted (ogni-net before 0.1.1)' : p > 0 ? p + ' packets' : 'nothing yet: is the phone on the car\'s Wi-Fi?', p === null || p === undefined ? 'dim' : null);
+    }
+    line(seen.n > 0 && seen.last === 'answered', 'Requests in Ogni',
+        seen.n ? seen.n + ', the last ' + ago(now - seen.at) + ': ' + seen.last : 'none yet', seen.n ? null : 'dim');
+    if (r.uplink) line(false, 'Car online through ' + r.uplink.iface, 'a phone there (its hotspot) cannot reach Ogni: use the car\'s Wi-Fi');
+    else line(r.phones > 0, r.phones > 0 ? r.phones + ' phone' + (r.phones > 1 ? 's' : '') + ' connected' : 'No phone connected', null);
 }
 
 let qrCache = { url: null, q: null };
@@ -379,7 +401,7 @@ function draw(cv, t, v, a, now) {
     if (v.page === 0) pageShow(cv, t, v, a);
     else if (v.page === 1) pageLights(cv, t, v, a);
     else if (v.page === 2) pageWelcome(cv, t, v, a, at);
-    else if (v.page === 3) pagePhone(cv, t, v, a);
+    else if (v.page === 3) pagePhone(cv, t, v, a, at);
     else pageCar(cv, t, v, a);
     G.frame(cv, t, PAGES, v.page, [v.track && v.track.active && { text: 'TRACK', color: RED },
         v.running && { text: v.running === 'show' ? 'SHOW' : 'TEST', color: RED },

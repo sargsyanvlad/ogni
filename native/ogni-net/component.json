@@ -1,7 +1,7 @@
 {
   "id": "ogni-net",
   "kind": "tool",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "title": "Ogni phone port",
   "description": "Opens TCP 18930 on the car's Wi-Fi hotspot for Ogni's phone remote, only while Ogni answers; closes it otherwise",

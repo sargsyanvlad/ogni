@@ -6,15 +6,22 @@
  *   const r = new Remote({ log, api, port });   await r.start();   r.url() -> 'http://172.16.222.97:18930/?t=...'
  *   api: { state() -> object, act(name, body) -> Promise<{ ok, error }>, exportText(side) -> string | null }
  *
- * The head unit's firewall drops inbound connections on the hotspot. The Store tool ogni-net (native/ogni-net) opens
- * this one port there while the app answers its health probe (GET /.ogni-health from the head unit itself), and
- * closes it when the app does not. r.helper -> { ready, error } as ogni-net reports it.
+ * The head unit's firewall drops inbound connections on the car's Wi-Fi. The Store tool ogni-net (native/ogni-net)
+ * opens this one port there while the app answers its health probe (GET /.ogni-health from the head unit itself), and
+ * closes it when the app does not. r.helper -> { ready, error, version, packets } as ogni-net reports it (packets: what
+ * its firewall rule has let in). A tool the Store installs starts only at the next start of the head unit.
+ *
+ * The phone must be on the car's Wi-Fi (wlan_bridge: the network wireless CarPlay and Android Auto join, or the car's
+ * hotspot). A phone whose own hotspot gives the car internet (mgu-uplink) is the car's router on another interface,
+ * where mgu-uplink lets nothing in but the Store's own page: r.status() says so when the uplink's lease shows it.
+ * r.status() -> everything the Phone page shows: { url, listening, error, helper, wifi, uplink, phones, seen }.
  *
  * Every request but the probe needs the token from the QR code (new at every start of the app), and comes from a
  * private address. Every action goes through the same checks as the BMW screen (main.js): the phone is a second
  * set of buttons, nothing more.
  */
 const http = require('http');
+const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const page = require('./page');
@@ -24,6 +31,8 @@ const HELPER_PORT = 18931;
 const BODY_MAX = 4096;
 const PER_MIN = 300, BAD_PER_MIN = 10;
 const FALLBACK_ADDRESS = '172.16.222.97';
+const WIFI = 'wlan_bridge';
+const UPLINK_LEASE = '/run/mgu-uplink/lease.json';
 
 function privateAddress(a) {
     const v4 = String(a || '').replace(/^::ffff:/, '');
@@ -34,11 +43,16 @@ function privateAddress(a) {
 }
 const loopback = (a) => { const v4 = String(a || '').replace(/^::ffff:/, ''); return v4 === '::1' || /^127\./.test(v4); };
 
+const v4 = (list) => (list || []).filter((x) => x && (x.family === 'IPv4' || x.family === 4) && !x.internal).map((x) => x.address);
+function interfaces() { try { return os.networkInterfaces(); } catch (e) { return {}; } }
+
+/** The car's Wi-Fi address (wlan_bridge's IPv4), or null while it has none (car Wi-Fi off, no CarPlay / hotspot). */
+function wifiAddress(ifaces) { return v4((ifaces || interfaces())[WIFI])[0] || null; }
+
 /** The head unit's address on the hotspot: wlan_bridge, else a 172.16.222.x, else the known default. */
 function hotspotAddress(ifaces) {
-    const all = ifaces || os.networkInterfaces();
-    const v4 = (list) => (list || []).filter((x) => x && (x.family === 'IPv4' || x.family === 4) && !x.internal).map((x) => x.address);
-    const bridge = v4(all.wlan_bridge);
+    const all = ifaces || interfaces();
+    const bridge = v4(all[WIFI]);
     if (bridge.length) return bridge[0];
     let any = null;
     Object.keys(all).forEach((k) => v4(all[k]).forEach((a) => { if (!any && /^172\.16\.222\./.test(a)) any = a; }));
@@ -52,13 +66,30 @@ class Remote {
         this.now = o.now || Date.now;
         this.token = crypto.randomBytes(16).toString('hex');
         this.server = null; this.listening = false; this.error = null;
-        this.helper = { ready: false, error: 'not asked yet' };
+        this.helper = { ready: false, running: null, error: 'not asked yet', version: null, packets: null };
         this.hits = new Map();          // ip -> { minute, n, bad }
         this.clients = new Map();       // ip -> last seen
+        this.seen = { n: 0, at: 0, last: null };    // every request from off the head unit, and how the last one went
+        this.leaseFile = o.leaseFile || UPLINK_LEASE;
+        this.ifaces = o.ifaces || null;             // tests: a fixed os.networkInterfaces()
         this._helperTimer = null;
     }
 
-    url() { return 'http://' + hotspotAddress() + ':' + this.port + '/?t=' + this.token; }
+    url() { return 'http://' + hotspotAddress(this.ifaces || undefined) + ':' + this.port + '/?t=' + this.token; }
+
+    /** The car is online through mgu-uplink on another interface (a phone's hotspot, USB tethering): { iface, router }. */
+    uplink() {
+        try {
+            const l = JSON.parse(fs.readFileSync(this.leaseFile, 'utf8'));
+            return l && l.interface && l.interface !== WIFI ? { iface: String(l.interface), router: l.router ? String(l.router) : null } : null;
+        } catch (e) { return null; }
+    }
+
+    /** What the Phone page shows: each link of the chain from the phone to the app. */
+    status() {
+        return { url: this.url(), listening: this.listening, error: this.error, helper: this.helper,
+            wifi: wifiAddress(this.ifaces || undefined), uplink: this.uplink(), phones: this.phones(), seen: this.seen };
+    }
     phones() { const now = this.now(); let n = 0; this.clients.forEach((t) => { if (now - t < 5000) n++; }); return n; }
 
     start() {
@@ -82,11 +113,18 @@ class Remote {
             let body = '';
             res.on('data', (c) => { if (body.length < 2048) body += c; });
             res.on('end', () => {
-                try { const s = JSON.parse(body); this.helper = { ready: !!s.ready, error: s.error || null }; } catch (e) { this.helper = { ready: false, error: 'bad answer' }; }
+                try {
+                    const s = JSON.parse(body);
+                    this.helper = { ready: !!s.ready, running: true, error: s.error || null, version: s.version || '0.1.0',
+                        packets: typeof s.packets === 'number' ? s.packets : null };
+                } catch (e) { this.helper = { ready: false, running: true, error: 'bad answer', version: null, packets: null }; }
             });
         });
         req.on('timeout', () => req.abort());
-        req.on('error', () => { this.helper = { ready: false, error: 'Phone port tool (ogni-net) not installed or not running' }; });
+        req.on('error', () => {
+            this.helper = { ready: false, running: false, version: null, packets: null,
+                error: 'ogni-net not running: restart the head unit once after installing (Store: Restart head unit)' };
+        });
     }
 
     _tokenOk(t) {
@@ -123,11 +161,13 @@ class Remote {
             this._send(res, 200, 'text/plain', 'ok', { 'X-Ogni': '1' });
             return;
         }
-        if (!privateAddress(ip)) { this._send(res, 403, 'text/plain', 'forbidden'); req.destroy(); return; }
+        const note = (last) => { if (!loopback(ip)) { this.seen.n++; this.seen.at = this.now(); this.seen.last = last; } };
+        if (!privateAddress(ip)) { note('refused: not a private address'); this._send(res, 403, 'text/plain', 'forbidden'); req.destroy(); return; }
         const t = u.searchParams.get('t') || req.headers['x-ogni-token'];
         const good = this._tokenOk(t);
-        if (this._limit(ip, !good)) { this._send(res, 429, 'text/plain', 'too many requests'); return; }
-        if (!good) { this._send(res, 403, 'text/plain', 'Scan the QR code on the BMW screen again: the link changes at every start of Ogni.'); return; }
+        if (this._limit(ip, !good)) { note('refused: too many requests'); this._send(res, 429, 'text/plain', 'too many requests'); return; }
+        if (!good) { note('refused: an old link (scan the code again)'); this._send(res, 403, 'text/plain', 'Scan the QR code on the BMW screen again: the link changes at every start of Ogni.'); return; }
+        note('answered');
         this.clients.set(ip, this.now());
         if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) {
             this._send(res, 200, 'text/html; charset=utf-8', page.html(), {
@@ -159,4 +199,4 @@ class Remote {
     }
 }
 
-module.exports = { Remote, PORT, HELPER_PORT, hotspotAddress, privateAddress };
+module.exports = { Remote, PORT, HELPER_PORT, hotspotAddress, wifiAddress, privateAddress };

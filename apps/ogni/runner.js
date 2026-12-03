@@ -27,6 +27,7 @@ const REST_MIN_MS = 10000;             // after a show: at least this long, or h
 const BUDGET_MS = 180000;
 const BUDGET_WINDOW_MS = 600000;
 const MAX_FAILS = 2;                   // refused or unanswered lamp requests in a row that end a show
+const HOLD_MIN_MS = 150;               // a frame that lit something lasts at least this long after its last answer
 
 class Runner extends EventEmitter {
     constructor(o) {
@@ -158,20 +159,24 @@ class Runner extends EventEmitter {
                     hold[id] = 0;
                 }
                 this.lit = new Set(wantIds); this.beat = step; this.emit('frame', wantIds);
+                let lastAck = 0;
                 for (const l of want) {
                     // a function is timed to this frame; a lamp held in seconds is renewed only when its hold runs out
                     if (l.kind !== 'fn' && (hold[l.id] || 0) >= until + 100) continue;
                     const q = C.onRequest(l, f.ms, pwm);
                     const r = await this.link.ask(q.addr, q.sid, q.data);
                     used[l.id] = l;
-                    if (r.ok) { fails = 0; if (l.kind !== 'fn') hold[l.id] = this.now() + C.seconds(f.ms) * 1000; continue; }
+                    if (r.ok) { fails = 0; lastAck = this.now(); if (l.kind !== 'fn') hold[l.id] = lastAck + C.seconds(f.ms) * 1000; continue; }
                     if (r.nrc === 0x21) continue;                       // busy: this flash is lost, the show goes on
                     if (++fails >= MAX_FAILS || r.nrc !== null) { end = ['Stopped: ' + l.label + ': ' + r.why, 'warn']; break; }
                 }
                 if (end) break;
                 prev = wantIds;
                 step++;
-                if (!(await this._waitUntil(until, addrs))) break;
+                // the transport is slow (100-500 ms a request): when the answers came late, the lamps still get their
+                // moment before the next frame's requests (a headlamp channel's stop among them) go out
+                const next = lastAck ? Math.max(until, lastAck + Math.min(f.ms, HOLD_MIN_MS)) : until;
+                if (!(await this._waitUntil(next, addrs))) break;
             }
             if (!end) end = [this._stop ? effect.name + ': stopped' : effect.name + ': done', 'dim'];
             return true;
@@ -231,4 +236,4 @@ class Runner extends EventEmitter {
     }
 }
 
-module.exports = { Runner, SHOW_MAX_MS, TEST_MS, KEEP_MS, REST_MIN_MS, BUDGET_MS, BUDGET_WINDOW_MS };
+module.exports = { Runner, SHOW_MAX_MS, TEST_MS, KEEP_MS, REST_MIN_MS, BUDGET_MS, BUDGET_WINDOW_MS, HOLD_MIN_MS };

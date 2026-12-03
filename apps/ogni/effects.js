@@ -7,14 +7,16 @@
  *   fx.frames(rig, { speed, rnd })   -> [{ on: [lampId, ...], ms }], played round and round
  *
  * rig: the lamps a show may use (catalog.lampsFor, filtered by the tests: usable()), keyed by id.
- * A frame lists the lamps lit during it; a lamp not listed is dark. Requests cost about 200 ms each on the head
- * unit's transport, so a frame lights one or two lamps where it can: the frame then lasts what it says.
+ * A frame lists the lamps lit during it; a lamp not listed is dark. Requests cost 100 to 500 ms each on the head
+ * unit's transport (about 200 ms most of the time), one at a time, so a frame lights one lamp where it can and no
+ * frame is shorter than MIN_MS: a body controller function lights for exactly its frame (the unit times it), a
+ * headlamp LED channel from its request to the next frame's stop request. Shorter frames ran late and uneven.
  */
 
 const { TRACK_LAMPS } = require('./catalog');
 
 const SPEED = { slow: 1.5, normal: 1, fast: 0.65 };
-const MIN_MS = 120;
+const MIN_MS = 200;
 
 /** A lamp may be used by a show: found, showable, and not marked as doing nothing. LED channels and rear lights
  * (support from BMW data only) need a test seen lit; the body controller's functions only must not be marked dark. */
@@ -43,6 +45,9 @@ function pair(rig, pairs) {
 }
 const HEAD_PAIRS = [['flm.L.0', 'flm.R.0'], ['fn.cornerLeft', 'fn.cornerRight'], ['fn.parkLeft', 'fn.parkRight'], ['fn.indLeft', 'fn.indRight']];
 const SIDE_PAIRS = [['fn.indLeft', 'fn.indRight'], ['fn.cornerLeft', 'fn.cornerRight'], ['fn.parkLeft', 'fn.parkRight'], ['flm.L.0', 'flm.R.0']];
+/* Left and right, one at a time: the whole headlamps (every LED, the high beam's too) once seen lit, else the
+ * cornering lights (the only pair track mode has). The high beam itself is one function for both sides. */
+const SIDE_FLASH = [['flm.L.0', 'flm.R.0'], ['fn.cornerLeft', 'fn.cornerRight']];
 const FLASH = ['fn.high', 'fn.fog', 'fn.low'];
 const FRONT = ['fn.high', 'fn.low', 'fn.drl', 'fn.fog', 'fn.position'];
 const REAR = ['fn.brake', 'rfn.1L.brake', 'fn.reverse', 'fn.rearFog'];
@@ -70,11 +75,13 @@ const EFFECTS = [
         },
     },
     {
-        id: 'strobe', name: 'Strobe', blurb: 'Short white flashes up front',
+        id: 'strobe', name: 'Strobe', blurb: 'Fast white flashes up front, four and a pause',
         needs: (rig) => (first(rig, FLASH) ? null : 'needs the high beam, fog or low beam'),
         frames: (rig, o) => {
-            const f = first(rig, FLASH);
-            return scaled([{ on: [f], ms: 120 }, dark(200), { on: [f], ms: 120 }, dark(600)], o.speed);
+            const f = first(rig, FLASH), out = [];
+            for (let i = 0; i < 4; i++) out.push({ on: [f], ms: 200 }, dark(200));
+            out.push(dark(700));
+            return scaled(out, o.speed);
         },
     },
     {
@@ -83,9 +90,18 @@ const EFFECTS = [
         frames: (rig, o) => {
             const p = pair(rig, HEAD_PAIRS), out = [];
             ['L', 'R'].forEach((s) => {
-                for (let i = 0; i < 3; i++) out.push({ on: [p[s]], ms: 130 }, dark(130));
-                out.push(dark(250));
+                for (let i = 0; i < 3; i++) out.push({ on: [p[s]], ms: 200 }, dark(200));
+                out.push(dark(300));
             });
+            return scaled(out, o.speed);
+        },
+    },
+    {
+        id: 'double', name: 'Double flash', blurb: 'Two short flashes left, then two right',
+        needs: (rig) => (pair(rig, SIDE_FLASH) ? null : 'needs both headlamps seen lit (Lights) or the cornering lights'),
+        frames: (rig, o) => {
+            const p = pair(rig, SIDE_FLASH), out = [];
+            ['L', 'R'].forEach((s) => out.push({ on: [p[s]], ms: 200 }, dark(200), { on: [p[s]], ms: 200 }, dark(500)));
             return scaled(out, o.speed);
         },
     },
@@ -108,7 +124,7 @@ const EFFECTS = [
         needs: (rig) => (first(rig, BEAT) ? null : 'needs the brake lights or a front lamp'),
         frames: (rig, o) => {
             const b = first(rig, BEAT);
-            return scaled([{ on: [b], ms: 150 }, dark(160), { on: [b], ms: 260 }, dark(800)], o.speed);
+            return scaled([{ on: [b], ms: 200 }, dark(200), { on: [b], ms: 300 }, dark(900)], o.speed);
         },
     },
     {
@@ -123,12 +139,12 @@ const EFFECTS = [
         id: 'sparkle', name: 'Sparkle', blurb: 'One lamp at a time, at random',
         needs: (rig) => (Object.keys(rig).length >= 3 ? null : 'needs three lamps'),
         frames: (rig, o) => {
-            const ids = Object.keys(rig).filter((id) => !rig[id].whole || true), rnd = o.rnd || Math.random, out = [];
+            const ids = Object.keys(rig), rnd = o.rnd || Math.random, out = [];
             let last = null;
             for (let i = 0; i < 24; i++) {
                 let id = ids[Math.floor(rnd() * ids.length) % ids.length];
                 if (id === last && ids.length > 1) id = ids[(ids.indexOf(id) + 1) % ids.length];
-                out.push({ on: [id], ms: 220 }, dark(120));
+                out.push({ on: [id], ms: 250 }, dark(200));
                 last = id;
             }
             return scaled(out, o.speed);
@@ -149,8 +165,8 @@ const EFFECTS = [
         needs: (rig) => (pair(rig, [['fn.indLeft', 'fn.indRight']]) ? null : 'needs both indicators'),
         frames: (rig, o) => {
             const both = has(rig, 'fn.hazard') ? ['fn.hazard'] : ['fn.indLeft', 'fn.indRight'];
-            return scaled([{ on: ['fn.indLeft'], ms: 300 }, dark(120), { on: ['fn.indRight'], ms: 300 }, dark(120),
-                { on: both, ms: 300 }, dark(120), { on: both, ms: 300 }, dark(500)], o.speed);
+            return scaled([{ on: ['fn.indLeft'], ms: 300 }, dark(200), { on: ['fn.indRight'], ms: 300 }, dark(200),
+                { on: both, ms: 300 }, dark(200), { on: both, ms: 300 }, dark(500)], o.speed);
         },
     },
 ];
@@ -176,4 +192,4 @@ function seeded(seed) {
 /** The total length of one round of frames, ms. */
 const roundMs = (frames) => frames.reduce((a, f) => a + f.ms, 0);
 
-module.exports = { EFFECTS, SPEED, MIN_MS, usable, rigOf, pair, first, channels, sweepOrder, countOrder, seeded, roundMs };
+module.exports = { EFFECTS, SPEED, MIN_MS, SIDE_FLASH, usable, rigOf, pair, first, channels, sweepOrder, countOrder, seeded, roundMs };

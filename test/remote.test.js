@@ -50,6 +50,43 @@ test('remote: the token is needed for everything but the head unit\'s own health
     } finally { r.stop(); }
 });
 
+test('remote: the Phone page\'s chain: requests seen and how they went, the car\'s Wi-Fi, an uplink on another interface', async () => {
+    const api = { state: () => ({}), act: () => ({ ok: true }), exportText: () => null };
+    const port = 19000 + Math.floor(Math.random() * 1000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogni-lease-')), lease = path.join(dir, 'lease.json');
+    const ifaces = { wlan_bridge: [{ family: 'IPv4', address: '172.16.222.97', internal: false }] };
+    const r = new Remote({ log: F.log(), api, port, helperPort: port + 1, ifaces, leaseFile: lease });
+    await r.start();
+    try {
+        let st = r.status();
+        assert.strictEqual(st.wifi, '172.16.222.97');
+        assert.strictEqual(st.uplink, null);
+        assert.ok(/^http:\/\/172\.16\.222\.97:\d+\/\?t=/.test(st.url));
+        assert.strictEqual(st.seen.n, 0, 'the head unit\'s own requests are not counted');
+        await req(port, 'GET', '/.ogni-health');
+        assert.strictEqual(r.status().seen.n, 0);
+        // a phone would come from the car's Wi-Fi; here from loopback, which the page counts as the head unit
+        r._handle({ socket: { remoteAddress: '::ffff:172.16.222.98' }, url: '/api/state?t=old', headers: {}, method: 'GET' },
+            { writeHead() {}, end() {} });
+        st = r.status();
+        assert.strictEqual(st.seen.n, 1);
+        assert.ok(/old link/.test(st.seen.last), st.seen.last);
+        r._handle({ socket: { remoteAddress: '::ffff:172.16.222.98' }, url: '/api/state?t=' + r.token, headers: {}, method: 'GET' },
+            { writeHead() {}, end() {} });
+        assert.strictEqual(r.status().seen.last, 'answered');
+        assert.strictEqual(r.status().phones, 1);
+        // the car online through a phone's hotspot (mgu-uplink's lease) is named; one on wlan_bridge is not
+        fs.writeFileSync(lease, JSON.stringify({ interface: 'wlan1', ip: '172.20.10.2', prefix: 28, router: '172.20.10.1' }));
+        assert.deepStrictEqual(r.status().uplink, { iface: 'wlan1', router: '172.20.10.1' });
+        fs.writeFileSync(lease, JSON.stringify({ interface: 'wlan_bridge', ip: '172.16.222.97' }));
+        assert.strictEqual(r.status().uplink, null);
+        // no car Wi-Fi address: said so (the code still carries the usual address)
+        r.ifaces = { eth0: [{ family: 'IPv4', address: '169.254.1.2', internal: false }] };
+        assert.strictEqual(r.status().wifi, null);
+        assert.ok(/no address|not running|ogni-net/.test(r.helper.error || ''), JSON.stringify(r.helper));
+    } finally { r.stop(); }
+});
+
 test('remote: private addresses only; the hotspot address is wlan_bridge\'s', () => {
     ['127.0.0.1', '::1', '::ffff:172.16.222.98', '10.1.2.3', '192.168.4.2', '172.31.0.1', '169.254.1.1'].forEach((a) => assert.ok(privateAddress(a), a));
     ['8.8.8.8', '172.32.0.1', '::ffff:1.2.3.4', ''].forEach((a) => assert.ok(!privateAddress(a), a));
@@ -66,7 +103,7 @@ const fs=require('fs');const f=${JSON.stringify(state)};const s=JSON.parse(fs.re
 const save=()=>fs.writeFileSync(f,JSON.stringify(s));
 fs.appendFileSync(f+'.log',a.join(' ')+'\\n');
 if(a[0]==='-a'&&a[1]==='list'){console.log('table ip filter {\\n\\tchain input { # handle 1\\n\\t\\ttype filter hook input priority 0; policy accept;');s.rules.forEach(r=>console.log('\\t\\t'+r.text+' # handle '+r.h));console.log('\\t}\\n}');process.exit(0);}
-if(a[0]==='insert'){const text=a.slice(5).join(' ');s.rules.unshift({h:s.next++,text});save();process.exit(0);}
+if(a[0]==='insert'){const text=a.slice(5).join(' ').replace(/\\bcounter\\b/,'counter packets 0 bytes 0');s.rules.unshift({h:s.next++,text});save();process.exit(0);}
 if(a[0]==='delete'){const h=Number(a[a.length-1]);s.rules=s.rules.filter(r=>r.h!==h);save();process.exit(0);}
 process.exit(1);
 `;
@@ -85,10 +122,20 @@ test('ogni-net: opens exactly one tagged rule ahead of the drop, keeps it, repla
     if (fs.existsSync('/usr/sbin/nft') || fs.existsSync('/sbin/nft')) { console.log('       (skipped: this machine has a real nft)'); return; }
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogni-nft-'));
     const n = fakeNft(dir, [{ h: 3, text: 'iifname "wlan_bridge" tcp dport { 5000, 7000 } accept' }, { h: 4, text: 'jump logblocked' }, { h: 5, text: 'iifname "wlan_bridge" tcp dport 18880 accept comment "mgu-light-net"' }]);
-    assert.deepStrictEqual(fw(n.bin, 'open'), { ok: true, changed: true, error: null });
+    assert.deepStrictEqual(fw(n.bin, 'open'), { ok: true, changed: true, error: null, packets: 0 });
     let rules = n.rules();
-    assert.strictEqual(rules[0].text, 'iifname wlan_bridge tcp dport 18930 accept comment "ogni-net"');
-    assert.deepStrictEqual(fw(n.bin, 'open'), { ok: true, changed: false, error: null });
+    assert.strictEqual(rules[0].text, 'iifname "wlan_bridge" tcp dport 18930 counter packets 0 bytes 0 accept comment "ogni-net"');
+    assert.deepStrictEqual(fw(n.bin, 'open'), { ok: true, changed: false, error: null, packets: 0 });
+    // what the rule let in is reported (the Phone page shows it)
+    rules = n.rules(); rules[0].text = rules[0].text.replace('packets 0 bytes 0', 'packets 7 bytes 420');
+    fs.writeFileSync(path.join(dir, 'chain.json'), JSON.stringify({ next: 15, rules }));
+    assert.strictEqual(fw(n.bin, 'status').packets, 7);
+    assert.deepStrictEqual(fw(n.bin, 'open'), { ok: true, changed: false, error: null, packets: 7 });
+    // a rule of ours without a counter (ogni-net 0.1.0) is replaced by one with it
+    rules = n.rules(); rules[0].text = 'iifname wlan_bridge tcp dport 18930 accept comment "ogni-net"';
+    fs.writeFileSync(path.join(dir, 'chain.json'), JSON.stringify({ next: 16, rules }));
+    assert.strictEqual(fw(n.bin, 'open').changed, true);
+    assert.ok(/counter packets 0/.test(n.rules()[0].text) && n.rules().filter((r) => /ogni-net/.test(r.text)).length === 1);
     // a reload put our rule after the jump: moved back to the top
     rules = n.rules(); const ours = rules.shift(); rules.splice(2, 0, ours);
     fs.writeFileSync(path.join(dir, 'chain.json'), JSON.stringify({ next: 20, rules }));

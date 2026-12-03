@@ -11,7 +11,8 @@ const FX = require(path.join(F.APP, 'effects'));
 const W = require(path.join(F.APP, 'welcome'));
 const { Link } = require(path.join(F.APP, 'uds'));
 const { Guard, selectionOf } = require(path.join(F.APP, 'guard'));
-const { Runner } = require(path.join(F.APP, 'runner'));
+const RunnerMod = require(path.join(F.APP, 'runner'));
+const { Runner } = RunnerMod;
 const { Store } = require(path.join(F.APP, 'store'));
 const { scan } = require(path.join(F.APP, 'scan'));
 
@@ -72,6 +73,19 @@ test('effects: untested LED channels and rear lights stay out; a function marked
     FX.EFFECTS.forEach((e) => assert.ok(typeof e.needs({}) === 'string', e.id));
 });
 
+test('effects: Double flash: two short flashes left, two right; whole headlamps once seen, else cornering lights (track too)', () => {
+    const lamps = C.lampsFor(G05), fx = FX.EFFECTS.find((e) => e.id === 'double');
+    const lit = (f) => f.map((x) => x.on.join('+') || '-');
+    const full = fx.frames(FX.rigOf(lamps, allSeen(lamps)), { speed: 'normal' });
+    assert.deepStrictEqual(lit(full), ['flm.L.0', '-', 'flm.L.0', '-', 'flm.R.0', '-', 'flm.R.0', '-']);
+    const fnOnly = fx.frames(FX.rigOf(lamps, {}), { speed: 'normal' });
+    assert.deepStrictEqual(lit(fnOnly), ['fn.cornerLeft', '-', 'fn.cornerLeft', '-', 'fn.cornerRight', '-', 'fn.cornerRight', '-']);
+    const track = fx.frames(FX.rigOf(lamps, allSeen(lamps), true), { speed: 'fast' });
+    assert.ok(track.every((x) => x.on.every((id) => C.TRACK_LAMPS.indexOf(id) >= 0)) && track.every((x) => x.ms >= FX.MIN_MS));
+    assert.ok(/headlamps|cornering/.test(fx.needs({})));
+    assert.strictEqual(FX.EFFECTS.filter((e) => e.id === 'strobe').length, 1, 'Strobe is in the list');
+});
+
 test('guard: needs allowed, P (stage and selection agreeing), a fresh speed of 0, the link, no Stop all', () => {
     const c = F.clock(), link = { available: true };
     let allowed = false;
@@ -128,6 +142,25 @@ test('runner: a show opens the sessions, lights frame by frame, then switches of
     assert.ok(/Resting|cool/.test(x.r.whyNot()), 'a rest after a show');
     const dur = x.r.history[0].ms;
     assert.ok(dur >= 5000 && dur < 7000, 'about the length asked for: ' + dur);
+});
+
+test('runner: on a slow transport a headlamp flash still lasts HOLD_MIN_MS after its answer before its stop goes out', async () => {
+    const x = rigAndRunner({ cost: 400 }), fx = FX.EFFECTS.find((e) => e.id === 'double'), seen = [];
+    const physical = x.d.physical;
+    x.d.physical = function (target, sid, data, timeoutMs, accept) {
+        const at = x.c.t;
+        return physical.call(this, target, sid, data, timeoutMs, accept).then((r) => { seen.push({ target, sid, sub: data[0], at, done: x.c.t }); return r; });
+    };
+    await x.r.play(fx, x.rig, { speed: 'fast', seconds: 6, pwm: 100 });
+    const left = seen.filter((q) => q.target === 0x43 && q.sid === 0x31);
+    let pairs = 0;
+    left.forEach((q, i) => {
+        const stop = left[i + 1];
+        if (q.sub !== 0x01 || !stop || stop.sub !== 0x02) return;
+        pairs++;
+        assert.ok(stop.at - q.done >= RunnerMod.HOLD_MIN_MS, 'held ' + (stop.at - q.done) + ' ms');
+    });
+    assert.ok(pairs >= 2, 'flashes on the left headlamp: ' + pairs);
 });
 
 test('runner: losing P mid-show stops it and still gives everything back', async () => {

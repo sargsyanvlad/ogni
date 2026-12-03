@@ -29,19 +29,23 @@ to the light units. Everything there is simulated: no car is connected. The page
 ## Install
 
 1. In the mgu Store, add this repository as a source, then install **Ogni**. The Store installs **Ogni phone port**
-   (`ogni-net`) with it: the small root tool that opens the phone port on the car's Wi-Fi hotspot while Ogni runs.
-2. Optional: the GPU renderer (`idrive7-renderd`, from the `cauliflowermossgrape/idrive7-apps` source) gives 60 fps and
+   (`ogni-net`) with it: the small root tool that opens the phone port on the car's Wi-Fi while Ogni runs.
+2. **Restart the head unit once** (the Store's *Restart head unit*): a new Store tool starts only at the next start of
+   the head unit, and without it the phone page does not open.
+3. Optional: the GPU renderer (`idrive7-renderd`, from the `cauliflowermossgrape/idrive7-apps` source) gives 60 fps and
    touch on the page. Without it Ogni draws in software and you use the bar buttons or the phone.
-3. In Ogni's Settings, switch on **Allow light shows**.
+4. In Ogni's Settings, switch on **Allow light shows**.
+5. Before a show, turn the light switch to **0**: otherwise the car's own lights (daytime lights, low beam) mix into
+   the show and the headlamp effects look wrong.
 
 ## Pages
 
 | Page | What it does |
 |---|---|
-| **Show** | Pick one of nine effects (wig-wag, strobe, police, front to rear, heartbeat, sweep, sparkle, count up, indicator dance), speed, length (15/30/60 s) and headlamp LED brightness. START / STOP. The car on the left lights up as the show does (or previews it). |
+| **Show** | Pick one of ten effects (wig-wag, strobe, police, double flash, front to rear, heartbeat, sweep, sparkle, count up, indicator dance), speed, length (15/30/60 s) and headlamp LED brightness. START / STOP. The car on the left lights up as the show does (or previews it). An effect the car's lamps cannot do is greyed out with the reason. |
 | **Lights** | Every lamp the car's light units offer. **Test** lights one for 2 seconds; then say what you saw: *Lit*, *Nothing* or *Odd*. Headlamp LED channels and rear lights join the shows only once seen lit. |
 | **Welcome** | Reads the headlamps' welcome light (two plain reads per headlamp), keeps every read, draws its curves and plays it. Change its speed and brightness, mirror left to right, then **Export** the two coding records as text for BimmerCode's expert mode or E-Sys. |
-| **Phone** | A QR code: the phone joins the car's hotspot and gets every button of the screen, with the same checks. |
+| **Phone** | A QR code (and its address to type): the phone on the car's Wi-Fi gets every button of the screen, with the same checks. Below, each link from the phone to Ogni: the server, the phone port tool, the car's Wi-Fi address, what reached the port, the requests Ogni saw. |
 | **Car** | The checks (allowed, P, speed 0, diagnostic link, no Stop all), the light units found, the last requests and replies. |
 | **Settings** (bar button) | **Allow light shows** (off until you switch it on) and **Track mode** (off at every start; see below), colour theme, layout, renderer. |
 
@@ -84,7 +88,11 @@ lamps are greyed out with the reason; every request goes to the body controller 
 - One list of telegrams is the only thing that can leave the app (`apps/ogni/catalog.js` `permitted()`): reads, the
   sessions 01 and 03, and the lamp requests within their limits. No coding writes, no resets, no security access, no other
   units.
-- The transport takes one request at a time, about 200 ms each: shows are slower and less exact than with an OBD adapter.
+- The transport takes one request at a time, 100 to 500 ms each: shows are slower and less exact than with an OBD
+  adapter. No step is shorter than 200 ms, and a lamp gets at least 150 ms after the unit's answer.
+- The phone must be on the car's Wi-Fi (`wlan_bridge`: the network wireless CarPlay and Android Auto join, or the car's
+  hotspot). A phone that gives the car internet through its own hotspot cannot reach Ogni there: the Store's mgu-uplink
+  lets nothing in on that network but the Store's own page.
 - A show lasts at most 60 s a press, then the lamps rest; at most 3 minutes of shows in 10 minutes.
 - Welcome light: the record format was decoded on a G20's FLM02 and has not been seen on other headlamps yet; Ogni checks
   what it reads and says when it does not fit. Writing coding from the head unit is not done: how BMW protects coding

@@ -1,5 +1,28 @@
 # Status
 
+## 0.3.0 (December 2026): after the first run on the car
+
+The owner ran 0.2.0 on the car. What they saw: the phone page did not open; some headlamp effects did not look
+right; Strobe not seen in the list; they asked for two short flashes left, then two right.
+
+- Phone: ogni-net, a new Store tool, starts only at the next start of the head unit (the Store's deploy tool reads
+  recmgr's list at boot); the README and the test plan now say to restart the head unit once after installing. A phone
+  whose own hotspot gives the car internet cannot reach apps on the car (mgu-uplink lets in only the Store's own page).
+  The Phone page now shows each link from the phone to the app: the server, ogni-net (and its version), the car's
+  Wi-Fi address, how many packets the firewall rule let in (ogni-net 0.1.1 counts them), the requests the app saw and
+  how the last went, and an uplink on another interface. The QR's address is printed under it to type.
+- Effects: no frame shorter than 200 ms (was 120 ms: shorter than one request on the car's transport, 100 to 500 ms),
+  and a frame that lit something lasts at least 150 ms after the unit's answer, so a headlamp flash is not stopped the
+  moment it starts. Strobe is four flashes and a pause. New: **Double flash**, two short flashes left, two right, on
+  the whole headlamps once seen lit, else on the cornering lights (track mode too). Ten effects, four to a row.
+- Bench: `node test/run_all.js` 30 tests pass (with the ES2017 lint): Double flash's frames, the hold after a slow
+  answer, the Phone page's chain, ogni-net's counting rule against a fake nft. Not run on the car.
+- Not known yet (needs the car's "Last requests" photo during a show): what exactly looked wrong; whether Strobe was
+  greyed out (it needs the high beam, fog or low beam not marked "Nothing") or not drawn. A likely cause for headlamp
+  effects: the headlamp modules keep following the car's own light requests (DRL, low beam) during a show; light
+  switch at 0 helps. BimmerLight silences them with CommunicationControl (`28 02 01`), which Ogni does not send (hard
+  rule; the owner's decision).
+
 ## 0.2.0 (December 2026): track mode, bench only
 
 - Track mode: shows while driving, closed tracks only, behind a disclaimer accepted at every start; high beam, fog and
@@ -29,7 +52,7 @@ What passes (`node test/run_all.js`, 27 tests with 0.2.0):
   light modules). Only BDC_G05's high beam and FLM02's channels were driven on cars before (by other apps, on a G21 / G20).
 - Which lamps each function or LED channel actually lights on this car; channel numbering on adaptive / laser headlamps.
 - Whether a headlamp runs one LED routine at a time (Ogni assumes so) or several.
-- Timing on the car: about 200 ms a request is assumed.
+- Timing on the car: 100 to 500 ms a request (other apps' notes); 200 ms is assumed.
 - The phone port: that ogni-net installs, that `nft` and the `ip filter input` chain are as expected on this firmware,
   that the hotspot is `wlan_bridge` 172.16.222.97.
 - The welcome light: that this car's headlamps hold records 3009 / 300A in the decoded format; that the export is what

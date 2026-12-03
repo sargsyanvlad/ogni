@@ -48,7 +48,9 @@ function base(page) {
             { addr: 0x40, req: '2E D5 42 00 0C 00 0D', res: 'NRC 22 (conditions not correct)', ms: 170 },
         ],
         welcome: { sides: {}, view: {}, reading: false, speed: 1, peak: 100, mirror: false, note: null, noteKind: 'dim' },
-        remote: { url: 'http://172.16.222.97:18930/?t=3ad1e525ddbc4138d5a3cad2c765c5a1', listening: true, error: null, helper: { ready: true, error: null }, phones: 1 },
+        remote: { url: 'http://172.16.222.97:18930/?t=3ad1e525ddbc4138d5a3cad2c765c5a1', listening: true, error: null,
+            helper: { ready: true, running: true, error: null, version: '0.1.1', packets: 214 }, wifi: '172.16.222.97', uplink: null, phones: 1,
+            seen: { n: 37, at: 1000 - 2000, last: 'answered' } },
     };
 }
 
@@ -74,6 +76,11 @@ v.welcome.view = { L: seqs, R: W.transform(seqs, { speed: 0.75 }) };
 v.welcome.note = 'Read and kept as a backup (2 files in the app\'s folder).'; v.welcome.noteKind = 'ok';
 shot('4-welcome-read', v, 1400);
 shot('5-phone', base(3));
+v = base(3);
+v.remote.helper = { ready: false, running: false, version: null, packets: null,
+    error: 'ogni-net not running: restart the head unit once after installing (Store: Restart head unit)' };
+v.remote.phones = 0; v.remote.seen = { n: 0, at: 0, last: null }; v.remote.uplink = { iface: 'wlan1', router: '172.20.10.1' };
+shot('5b-phone-no-port', v);
 v = base(0); v.track = { on: true, accepted: false, active: false, lamps: [] }; v.why = 'Accept the track mode disclaimer first';
 shot('7-track-ask', v);
 v = base(0); v.track = { on: true, accepted: true, active: true, lamps: ['High beam', 'Front fog lights', 'Cornering light left', 'Cornering light right'] };
