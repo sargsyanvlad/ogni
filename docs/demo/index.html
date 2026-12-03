@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ogni demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday product demo, quiet and exact, like a shipped car UI at night
+   IDEA the car's own iDrive screen in its bezel, running Ogni, with the car beside it as a simulator
+   PICTURE the screen itself: the car from above lighting up frame by frame, the effects, START / STOP
+   COLOUR one night palette in both themes: ground #05070b, panels #111824, ink #f4f7fb, M red #ef2b2d, blue #81c4ff, amber for warnings
+   TYPE Ubuntu (the face Ogni's screen is baked from) + Inter for the page around it
+   LAYOUT title strip; the screen full width; under it simulator, phone and the request log in three columns, stacked on a phone */
+:root{color-scheme:dark;--bg:#05070b;--pan:#111824;--pan2:#0a0e15;--edge:#ffffff1a;--ink:#f4f7fb;--dim:#8a95a6;--red:#ef2b2d;--blue:#81c4ff;--ok:#38d27a;--warn:#ffb020}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;background:radial-gradient(120% 50% at 50% -10%,#15233a 0%,var(--bg) 60%) var(--bg)}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1320px;margin:0 auto}
+h1{font:700 clamp(30px,4vw,44px)/1.05 Ubuntu,sans-serif;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+.lede{color:#c6cfdb;max-width:62ch;margin:0}
+.lede b{color:var(--ink)}
+.stripe{display:inline-block;width:42px;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--blue) 0 33%,#16588e 33% 66%,var(--red) 66%);margin-bottom:14px}
+.bezel{background:linear-gradient(180deg,#1a1f27,#07090c);border-radius:30px;padding:14px;box-shadow:0 30px 80px #000a,inset 0 1px 0 #ffffff14}
+.scr{background:#04060a;border-radius:18px;overflow:hidden;font-family:Ubuntu,sans-serif;border:1px solid #000}
+.tabs{display:flex;align-items:center;gap:2px;height:46px;background:#ffffff0d;border-bottom:1px solid #ffffff2e;padding:0 10px;overflow-x:auto}
+.tabs button{flex:none;background:none;border:0;color:var(--dim);font:500 18px Ubuntu,sans-serif;padding:0 18px;height:46px;cursor:pointer;position:relative}
+.tabs button.on{color:#fff;background:linear-gradient(180deg,transparent,#ef2b2d33)}
+.tabs button.on::after{content:"";position:absolute;left:30%;right:30%;bottom:6px;height:3px;border-radius:2px;background:var(--red)}
+.tabs .sp{flex:1}
+.badge{flex:none;font:500 14px Ubuntu,sans-serif;padding:3px 12px;border-radius:5px;margin-left:6px}
+.badge.r{background:#ef2b2d33;color:#ff6b6d}.badge.w{background:#ffb02033;color:var(--warn)}
+.page{display:grid;gap:14px;padding:14px;min-height:500px}
+.card{background:linear-gradient(180deg,#121924,#0a0e15);border:1px solid #ffffff14;border-radius:12px;padding:16px;position:relative}
+.card h3{margin:0 0 12px;font:700 13px Ubuntu,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.show{grid-template-columns:minmax(0,.8fr) minmax(0,1.45fr) minmax(0,.95fr)}
+.carbox{display:grid;place-items:center}
+.carbox svg{width:100%;max-width:300px;height:auto;display:block}
+.fx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fxc{background:#ffffff08;border:1px solid #ffffff18;border-radius:10px;padding:12px 14px;text-align:left;color:var(--ink);cursor:pointer;min-height:104px;font-family:Ubuntu,sans-serif}
+.fxc b{display:block;font-size:20px;font-weight:700;margin-bottom:4px}.fxc span{font-size:14px;color:var(--dim);line-height:1.35;display:block}
+.fxc.on{border:2px solid var(--red);background:#ef2b2d29;box-shadow:inset 0 -3px 0 var(--red)}
+.fxc.off b{color:#8a95a6cc}.fxc.off span{color:#ffb020d9}
+.lbl{font:700 15px Ubuntu,sans-serif;color:var(--dim);margin:12px 0 6px}
+.seg{display:flex;background:#00000080;border:1px solid #ffffff22;border-radius:8px;padding:4px}
+.seg button{flex:1;background:none;border:0;color:var(--dim);font:700 16px Ubuntu,sans-serif;padding:9px 2px;border-radius:6px;cursor:pointer;min-height:40px}
+.seg button.on{background:#ffffff1c;color:#fff;box-shadow:inset 0 -3px 0 var(--red)}
+.note{font:700 17px Ubuntu,sans-serif;min-height:26px;margin:14px 0 10px}
+.note.warn{color:var(--warn)}.note.ok{color:var(--ok)}.note.dim{color:var(--dim)}
+.go{width:100%;min-height:84px;border-radius:10px;font:700 30px Ubuntu,sans-serif;letter-spacing:.08em;cursor:pointer;border:1px solid #ffffff80;color:#fff;background:linear-gradient(180deg,#ef2b2df2,#ef2b2d99);box-shadow:0 0 0 4px #ef2b2d22}
+.go.stop{background:#ffffff12;box-shadow:none;border-color:#ffffff59}
+.go:disabled{background:#ffffff08;color:#8a95a6b3;border-color:#ffffff14;box-shadow:none;cursor:default}
+.trackband{border:1px solid #ef2b2db3;background:#ef2b2d29;border-radius:8px;padding:10px 12px;margin-top:12px;font-size:15px;color:#ffd2d4}
+.trackband b{display:block;color:#fff;letter-spacing:.04em}
+.disc{grid-column:2 / 4;background:linear-gradient(180deg,#2a0b0e,#12070a);border:2px solid var(--red);border-radius:12px;padding:24px 28px}
+.disc h2{font:700 26px Ubuntu,sans-serif;margin:0 0 14px;letter-spacing:.04em;border-left:6px solid var(--red);padding-left:14px}
+.disc p{font-size:18px;margin:8px 0}.disc .em{color:#ffd2d4;font-weight:700}
+.disc .row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px}
+.rows{display:grid;gap:4px;max-height:440px;overflow:auto;padding-right:4px}
+.lrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:17px}
+.lrow.on{background:#ef2b2d24;box-shadow:inset 4px 0 0 var(--red)}
+.lrow small{color:var(--dim);font-size:13px}
+.tag{font:700 13px Ubuntu,sans-serif;padding:3px 10px;border-radius:12px;background:#8a95a624;color:var(--dim);white-space:nowrap}
+.tag.seen{background:#38d27a24;color:var(--ok)}.tag.none,.tag.noise{background:#ffb02024;color:var(--warn)}
+.btn{min-height:52px;border-radius:9px;border:1px solid #ffffff59;background:#ffffff12;color:var(--ink);font:700 18px Ubuntu,sans-serif;cursor:pointer;padding:0 16px}
+.btn.red{background:linear-gradient(180deg,#ef2b2df2,#ef2b2d99);border-color:#ffffff80}
+.btn.g{color:var(--ok);border-color:#38d27a80}.btn.w{color:var(--warn);border-color:#ffb02080}
+.btn:disabled{opacity:.45;cursor:default}
+.two{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.chk{display:flex;gap:12px;align-items:center;font-size:18px;padding:7px 0}
+.dot{width:14px;height:14px;border-radius:50%;flex:none;background:var(--warn)}.dot.ok{background:var(--ok);box-shadow:0 0 0 5px #38d27a26}
+.mono{font:13px/1.5 ui-monospace,Menlo,monospace}
+pre.exp{white-space:pre-wrap;overflow-wrap:anywhere;background:#00000080;border:1px solid #ffffff1a;border-radius:8px;padding:10px;max-height:180px;overflow:auto;margin:10px 0 0}
+.qr{background:#fff;border-radius:10px;padding:14px;width:min(260px,100%);aspect-ratio:1}
+.bar{display:flex;gap:8px;padding:12px 4px 2px;overflow-x:auto}
+.bar button{flex:none;font:500 15px Ubuntu,sans-serif;color:#c6cfdb;background:#ffffff08;border:1px solid #ffffff26;border-radius:6px;padding:0 16px;min-height:40px;cursor:pointer}
+.bar button.hot{color:#fff;border-color:var(--red);box-shadow:0 0 0 3px #ef2b2d33}
+.one{grid-template-columns:minmax(0,1fr)}
+.sw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #ffffff14;color:var(--ink);padding:16px 4px;font:500 19px Ubuntu,sans-serif;cursor:pointer}
+.sw small{display:block;color:var(--dim);font-size:14px;margin-top:4px}.sw.trk small{color:#ffb4b6}
+.knob{width:54px;height:30px;border-radius:15px;background:#ffffff26;position:relative;flex:none}.knob::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#c6cfdb;transition:left .15s}
+.sw.on .knob{background:var(--red)}.sw.on .knob::after{left:27px;background:#fff}
+.sw.static{cursor:default}
+.under{display:grid;grid-template-columns:minmax(0,1fr) 300px minmax(0,1.25fr);gap:18px;align-items:start}
+.panel{background:var(--pan);border:1px solid var(--edge);border-radius:16px;padding:18px}
+.panel h2{font:600 18px/1.3 Inter,sans-serif;margin:0 0 4px}
+.panel .sub{color:var(--dim);font-size:14px;margin:0 0 14px}
+.ctl{margin:12px 0}.ctl label{display:flex;justify-content:space-between;font-size:15px;color:#c6cfdb;margin-bottom:6px}
+.ctl output{font-weight:600;color:var(--ink);white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--red);height:32px}
+.tg{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;border-top:1px solid #ffffff12;font-size:15px}
+.tg input{width:22px;height:22px;accent-color:var(--red);flex:none}
+.phone{background:#000;border-radius:38px;padding:12px;box-shadow:0 20px 50px #000a,inset 0 0 0 2px #2a2f38}
+.pscr{background:radial-gradient(120% 50% at 50% -10%,#16233a,#05070b 60%);border-radius:28px;overflow:hidden;min-height:540px;font-family:Inter,sans-serif}
+.phd{display:flex;align-items:center;gap:8px;padding:14px 14px 10px;border-bottom:1px solid #ffffff1a}
+.phd b{letter-spacing:.18em;font-size:15px}.pill{margin-left:auto;font-size:11px;padding:3px 8px;border-radius:99px;border:1px solid #ffffff26;color:var(--dim);max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill.ok{color:var(--ok);border-color:#38d27a66}.pill.warn{color:var(--warn);border-color:#ffb02066}
+.pbody{padding:10px 12px}
+.pfx{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pfx button{background:#ffffff08;border:1px solid #ffffff18;border-radius:9px;color:var(--ink);text-align:left;padding:8px;font:600 13px Inter,sans-serif;min-height:44px;cursor:pointer}
+.pfx button.on{border-color:var(--red);background:#ef2b2d29}.pfx button:disabled{opacity:.4}
+.pgo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.pgo button{min-height:50px;border-radius:12px;font:800 15px Inter,sans-serif;letter-spacing:.05em;border:1px solid #ffffff26;color:#fff;background:#1b212b;cursor:pointer}
+.pgo .st{background:linear-gradient(180deg,#ef2b2d,#a8101c)}.pgo button:disabled{background:#1b212b;color:var(--dim)}
+.ptrk{border:2px solid var(--red);border-radius:12px;padding:10px;margin-bottom:10px;background:#2a0b0e;font-size:12.5px}
+.ptrk b{display:block;letter-spacing:.06em;margin-bottom:4px}.ptrk p{margin:4px 0}.ptrk .ru{color:#ffd2d4}
+.log{max-height:520px;overflow:auto}
+.lg{display:grid;grid-template-columns:3.4em 3.6em minmax(0,1fr);gap:8px;padding:5px 0;border-bottom:1px solid #ffffff0d;font:12.5px/1.45 ui-monospace,Menlo,monospace}
+.lg .t{color:var(--dim)}.lg .u{color:var(--blue)}.lg .r{color:var(--dim);display:block}.lg .r.bad{color:var(--warn)}
+.how{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.how div{border-top:3px solid #ffffff26;padding-top:12px}.how div:first-child{border-color:var(--red)}
+.how b{display:block;font:600 17px/1.3 Inter,sans-serif;margin-bottom:6px}.how p{margin:0;color:#c6cfdb;font-size:15px}
+.foot{color:var(--dim);font-size:14px;border-top:1px solid #ffffff14;margin-top:6px}
+.lamp .g,.lamp .c{opacity:0;transition:opacity 70ms}.lamp.on .g,.lamp.on .c{opacity:1}.beam{opacity:0;transition:opacity 90ms}.beam.on{opacity:1}
+@media(max-width:1100px){.under{grid-template-columns:minmax(0,1fr) 300px}.under .log{grid-column:1 / -1}.show{grid-template-columns:minmax(0,.8fr) minmax(0,1fr)}.show .fxcard{grid-column:1 / -1;order:3}.disc{grid-column:1 / -1}.how{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){.under,.two,.three,.show{grid-template-columns:minmax(0,1fr)}.phone{max-width:340px;margin:0 auto;width:100%}.disc .row{grid-template-columns:1fr}.page{padding:10px}.tabs button{padding:0 12px;font-size:16px}}
+@media(max-width:520px){.fx{grid-template-columns:1fr 1fr}.how{grid-template-columns:1fr}.fxc b{font-size:17px}.go{font-size:24px;min-height:68px}}
+@media(prefers-reduced-motion:reduce){.lamp .g,.lamp .c,.beam{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="stripe"></div>
+  <h1>Ogni: как это будет работать</h1>
+  <p class="lede">Экран iDrive с Ogni, пульт на телефоне и сама машина, всё в симуляции. Выберите эффект и нажмите <b>START</b>. Можно переключить передачу, разогнать машину и включить режим трека: кнопка <b>Settings</b> под экраном (как на машине) или галочка в блоке «Машина». Справа видны команды, которые Ogni отправил бы блокам света. <b>Машины здесь нет:</b> это демо по коду версии 0.2.0, на автомобиле приложение ещё не запускалось.</p>
+</header>
+
+<section class="band" aria-label="Экран iDrive">
+  <div class="bezel">
+    <div class="scr" id="scr">
+      <nav class="tabs" id="tabs"></nav>
+      <div class="page" id="page"></div>
+    </div>
+    <div class="bar" id="bar"></div>
+  </div>
+</section>
+
+<section class="band under">
+  <div class="panel">
+    <h2>Машина (симуляция)</h2>
+    <p class="sub">Так проверки Ogni видят машину. В обычном режиме шоу запускается только на P и при 0 км/ч.</p>
+    <div class="ctl"><label>Передача <output id="gearOut">P</output></label>
+      <div class="seg" id="gear"><button data-g="P">P</button><button data-g="R">R</button><button data-g="N">N</button><button data-g="D">D</button></div></div>
+    <div class="ctl"><label for="spd">Скорость <output id="spdOut">0 км/ч</output></label><input type="range" id="spd" min="0" max="200" step="5" value="0"></div>
+    <div class="tg"><span>Settings → Allow light shows</span><input type="checkbox" id="allow" checked></div>
+    <div class="tg"><span>Settings → Track mode (только закрытая трасса)</span><input type="checkbox" id="track"></div>
+    <div class="tg"><span>Диагностический канал (TASU) есть</span><input type="checkbox" id="link" checked></div>
+  </div>
+
+  <div class="phone" aria-label="Пульт на телефоне"><div class="pscr" id="phone"></div></div>
+
+  <div class="panel log">
+    <h2>Что уходит в машину</h2>
+    <p class="sub">Каждая строка — команда UDS через диагностический канал головного устройства: адрес блока, запрос и ответ (смоделированный). Ogni может отправить только команды из своего списка. Задержки примерные, около 200 мс на команду.</p>
+    <div id="log"></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="how">
+    <div><b>1. Кнопка на экране или телефоне</b><p>Обе отправляют одно и то же действие, и проверки у них одинаковые. Телефон подключается к Wi-Fi машины по QR-коду.</p></div>
+    <div><b>2. Проверки перед каждым кадром</b><p>Разрешено в настройках, P, 0 км/ч, есть канал. В режиме трека вместо P и 0 км/ч — принятый дисклеймер и только дальний, ПТФ и подсветка поворотов.</p></div>
+    <div><b>3. Команды блокам света</b><p>Кузовной блок 0x40 (функции света по таймеру), фары 0x43 и 0x44 (LED-каналы), задние фонари. Таймер стоит в самом блоке, поэтому при сбое лампа гаснет сама.</p></div>
+    <div><b>4. Свет снова у машины</b><p>В конце шоу Ogni гасит всё, что включил, и закрывает сессии (10 01). Блоки и сами выходят из сессии через несколько секунд.</p></div>
+  </div>
+  <p class="foot">Демо собрано по коду Ogni 0.2.0: те же эффекты, проверки и команды. Блоки машины в демо — ожидаемые для G05 2019 (BDC_G05, FLM02X), отметки «горит» на странице Lights — образец. Ogni не связан с BMW AG.</p>
+</section>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const hex = (n) => n.toString(16).toUpperCase().padStart(2, '0');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const AMB = '#ffa01e', WH = '#f2f6ff', RD = '#ff2a2a', DRL = '#e8f1ff';
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* the lamps: the same ids, numbers and places as Ogni's catalog.js */
+const FN = {
+  position: [0x01, 'Side lights', 'front', [[.17,.07,.12,.03,WH],[.83,.07,.12,.03,WH],[.2,.955,.14,.025,RD],[.8,.955,.14,.025,RD]]],
+  low: [0x03, 'Low beam', 'front', [[.2,.06,.14,.04,WH],[.8,.06,.14,.04,WH]]],
+  drl: [0x04, 'Daytime lights', 'front', [[.17,.05,.18,.02,DRL],[.83,.05,.18,.02,DRL]]],
+  high: [0x05, 'High beam', 'front', [[.24,.055,.09,.045,WH],[.76,.055,.09,.045,WH]]],
+  indLeft: [0x06, 'Indicator left', 'side', [[.08,.075,.07,.03,AMB],[.02,.33,.05,.03,AMB],[.1,.94,.08,.03,AMB]]],
+  indRight: [0x07, 'Indicator right', 'side', [[.92,.075,.07,.03,AMB],[.98,.33,.05,.03,AMB],[.9,.94,.08,.03,AMB]]],
+  fog: [0x08, 'Front fog lights', 'front', [[.16,.025,.1,.02,WH],[.84,.025,.1,.02,WH]]],
+  cornerLeft: [0x09, 'Cornering light left', 'front', [[.07,.04,.07,.025,WH]]],
+  cornerRight: [0x0A, 'Cornering light right', 'front', [[.93,.04,.07,.025,WH]]],
+  brake: [0x0C, 'Brake lights', 'rear', [[.18,.965,.16,.03,RD],[.82,.965,.16,.03,RD],[.5,.9,.18,.015,RD]]],
+  rearFog: [0x0E, 'Rear fog light', 'rear', [[.3,.985,.08,.015,RD]]],
+  reverse: [0x0F, 'Reversing lights', 'rear', [[.36,.975,.07,.02,WH],[.64,.975,.07,.02,WH]]],
+  parkLeft: [0x10, 'Parking light left', 'side', [[.15,.065,.1,.025,WH],[.15,.955,.1,.025,RD]]],
+  parkRight: [0x11, 'Parking light right', 'side', [[.85,.065,.1,.025,WH],[.85,.955,.1,.025,RD]]],
+  hazard: [0x12, 'Hazard lights', 'side', [[.08,.075,.07,.03,AMB],[.92,.075,.07,.03,AMB],[.1,.94,.08,.03,AMB],[.9,.94,.08,.03,AMB]]],
+};
+const LAMPS = [];
+Object.keys(FN).forEach((k) => { const f = FN[k]; LAMPS.push({ id: 'fn.' + k, kind: 'fn', addr: 0x40, item: f[0], label: f[1], zone: f[2], spots: f[3], unit: 'BDC_G05' }); });
+const flmSpots = (s, ch, n) => { const x0 = s === 'L' ? .07 : .93, x1 = s === 'L' ? .33 : .67; if (!ch) return [[(x0 + x1) / 2, .06, Math.abs(x1 - x0), .05, WH]]; const f = (ch - 1) / (n - 1), x = x0 + (x1 - x0) * f; return [[x, .045 + .02 * Math.sin(f * Math.PI), .022, .03, WH]]; };
+['L', 'R'].forEach((s) => [0, 1, 2, 3, 4].forEach((ch) => LAMPS.push({ id: 'flm.' + s + '.' + ch, kind: 'flm', addr: s === 'L' ? 0x43 : 0x44, item: ch, zone: 'front', unit: 'FLM02X_' + s,
+  label: (s === 'L' ? 'Left' : 'Right') + ' headlamp ' + (ch ? 'LED channel ' + ch : '(every LED)'), spots: flmSpots(s, ch, 17) })));
+const BY = {}; LAMPS.forEach((l) => { BY[l.id] = l; });
+const TRACK = ['fn.high', 'fn.fog', 'fn.cornerLeft', 'fn.cornerRight'];
+
+/* effects.js, the same frames */
+const SPEED = { slow: 1.5, normal: 1, fast: .65 };
+const has = (r, id) => !!r[id], first = (r, ids) => ids.find((id) => has(r, id)) || null;
+const pair = (r, ps) => { const p = ps.find((x) => has(r, x[0]) && has(r, x[1])); return p ? { L: p[0], R: p[1] } : null; };
+const HEAD = [['flm.L.0','flm.R.0'],['fn.cornerLeft','fn.cornerRight'],['fn.parkLeft','fn.parkRight'],['fn.indLeft','fn.indRight']];
+const SIDE = [['fn.indLeft','fn.indRight'],['fn.cornerLeft','fn.cornerRight'],['fn.parkLeft','fn.parkRight'],['flm.L.0','flm.R.0']];
+const FLASH = ['fn.high','fn.fog','fn.low'], FRONT = ['fn.high','fn.low','fn.drl','fn.fog','fn.position'], REAR = ['fn.brake','fn.reverse','fn.rearFog'], BEAT = ['fn.brake','fn.high','fn.fog'];
+const dark = (ms) => ({ on: [], ms });
+const scaled = (fr, sp) => fr.map((f) => ({ on: f.on.filter(Boolean), ms: Math.max(120, Math.round(f.ms * (SPEED[sp] || 1))) }));
+const chans = (r, s) => Object.keys(r).filter((id) => r[id].kind === 'flm' && r[id].addr === (s === 'L' ? 0x43 : 0x44) && r[id].item > 0).sort((a, b) => r[a].item - r[b].item);
+const sweepOrder = (r) => { const l = chans(r, 'L'), rr = chans(r, 'R');
+  return (l.length ? l : [first(r, ['fn.cornerLeft']), first(r, ['flm.L.0','fn.indLeft'])].filter(Boolean)).concat([first(r, ['fn.fog','fn.high'])].filter(Boolean),
+    rr.length ? rr : [first(r, ['flm.R.0','fn.indRight']), first(r, ['fn.cornerRight'])].filter(Boolean)); };
+const countOrder = (r) => ['fn.position','fn.drl','fn.low','fn.high','fn.fog','fn.hazard','fn.brake','fn.reverse'].filter((id) => has(r, id)).slice(0, 6);
+let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+const FX = [
+  ['wigwag','Wig-wag','Left and right in turn', (r) => pair(r, HEAD) ? null : 'needs a left and a right front lamp', (r) => { const p = pair(r, HEAD); return [{ on: [p.L], ms: 400 }, { on: [p.R], ms: 400 }]; }],
+  ['strobe','Strobe','Short white flashes up front', (r) => first(r, FLASH) ? null : 'needs the high beam, fog or low beam', (r) => { const f = first(r, FLASH); return [{ on: [f], ms: 120 }, dark(200), { on: [f], ms: 120 }, dark(600)]; }],
+  ['police','Police','Three flashes left, three right', (r) => pair(r, HEAD) ? null : 'needs a left and a right front lamp', (r) => { const p = pair(r, HEAD), o = []; ['L','R'].forEach((s) => { for (let i = 0; i < 3; i++) o.push({ on: [p[s]], ms: 130 }, dark(130)); o.push(dark(250)); }); return o; }],
+  ['wave','Front to rear','A wave from the headlights to the tail', (r) => first(r, FRONT) && first(r, REAR) ? null : 'needs a front and a rear lamp', (r) => { const sd = pair(r, SIDE), mid = has(r, 'fn.hazard') ? ['fn.hazard'] : sd ? [sd.L, sd.R] : []; const o = [{ on: [first(r, FRONT)], ms: 380 }]; if (mid.length) o.push({ on: mid, ms: 380 }); o.push({ on: [first(r, REAR)], ms: 380 }); if (has(r, 'fn.reverse') && first(r, REAR) !== 'fn.reverse') o.push({ on: ['fn.reverse'], ms: 380 }); o.push(dark(500)); return o; }],
+  ['heartbeat','Heartbeat','Lub-dub, on the brake lights or up front', (r) => first(r, BEAT) ? null : 'needs the brake lights or a front lamp', (r) => { const b = first(r, BEAT); return [{ on: [b], ms: 150 }, dark(160), { on: [b], ms: 260 }, dark(800)]; }],
+  ['sweep','Sweep','A light running across the front and back', (r) => sweepOrder(r).length >= 3 ? null : 'needs three front lamps', (r) => { const o = sweepOrder(r); return o.concat(o.slice(1, -1).reverse()).map((id) => ({ on: [id], ms: 260 })); }],
+  ['sparkle','Sparkle','One lamp at a time, at random', (r) => Object.keys(r).length >= 3 ? null : 'needs three lamps', (r) => { const ids = Object.keys(r), o = []; seed = 7; let last = null; for (let i = 0; i < 24; i++) { let id = ids[Math.floor(rnd() * ids.length) % ids.length]; if (id === last && ids.length > 1) id = ids[(ids.indexOf(id) + 1) % ids.length]; o.push({ on: [id], ms: 220 }, dark(120)); last = id; } return o; }],
+  ['countup','Count up','Lights come on one after another, then all go dark', (r) => countOrder(r).length >= 3 ? null : 'needs three lamps', (r) => { const o = countOrder(r), f = []; for (let i = 1; i <= o.length; i++) f.push({ on: o.slice(0, i), ms: 520 }); f.push(dark(900)); return f; }],
+  ['dance','Indicator dance','Indicators left, right, both', (r) => pair(r, [['fn.indLeft','fn.indRight']]) ? null : 'needs both indicators', (r) => { const b = has(r, 'fn.hazard') ? ['fn.hazard'] : ['fn.indLeft','fn.indRight']; return [{ on: ['fn.indLeft'], ms: 300 }, dark(120), { on: ['fn.indRight'], ms: 300 }, dark(120), { on: b, ms: 300 }, dark(120), { on: b, ms: 300 }, dark(500)]; }],
+].map((e) => ({ id: e[0], name: e[1], blurb: e[2], needs: e[3], build: e[4] }));
+const framesOf = (fx, r) => scaled(fx.build(r), st.speed);
+
+/* sample: what the owner marked after the lamp tests */
+const st = { tab: 0, effect: 'police', speed: 'normal', seconds: 15, pwm: 60, running: null, lit: new Set(), note: 'Ready', kind: 'dim',
+  gear: 'P', kmh: 0, allow: true, track: false, accepted: false, link: true, stop: false, restUntil: 0, sel: 3, ask: null,
+  res: { 'fn.high': 'seen', 'fn.fog': 'seen', 'fn.cornerLeft': 'seen', 'flm.L.0': 'seen', 'flm.R.0': 'seen', 'flm.L.1': 'seen', 'fn.rearFog': 'none' },
+  wl: { read: false, speed: 1, peak: 100, mirror: false, out: null }, log: [] };
+const usable = (l) => { const r = st.res[l.id]; if (r === 'none' || r === 'noise') return false; return l.kind === 'fn' ? true : r === 'seen'; };
+const mode = () => (st.track && st.accepted ? 'track' : 'park');
+const rigOf = (m) => { const r = {}; LAMPS.forEach((l) => { if (m === 'track' && TRACK.indexOf(l.id) < 0) return; if (usable(l)) r[l.id] = l; }); return r; };
+function why(m) {
+  if (!st.allow) return 'Allow light shows in Settings first';
+  if (!st.link) return 'No diagnostic link to the car';
+  if (m === 'track') return st.track && st.accepted ? null : 'Track mode is off';
+  if (st.kmh > 0.5) return 'The car must stand still';
+  if (st.gear !== 'P') return 'Select P';
+  return null;
+}
+function whyNot(m, forTest) {
+  if (st.running) return 'A ' + st.running + ' is running';
+  if (!forTest && st.track && !st.accepted) return 'Accept the track mode disclaimer first';
+  const g = why(m); if (g) return g;
+  const left = Math.ceil((st.restUntil - Date.now()) / 1000); if (left > 0) return 'Resting the lamps: ' + left + ' s';
+  return null;
+}
+
+/* the request log */
+let t0 = 0;
+function send(addr, req, res, bad) {
+  st.log.unshift({ t: ((performance.now() - t0) / 1000).toFixed(2), u: hex(addr), req, res, bad, ms: 170 + Math.floor(rnd() * 70) });
+  if (st.log.length > 40) st.log.pop();
+  drawLog();
+}
+const onReq = (l, ms) => l.kind === 'fn' ? (() => { const t = Math.max(3, Math.min(200, Math.round(ms / 10))); return '2E D5 42 00 ' + hex(l.item) + ' ' + hex(t >> 8) + ' ' + hex(t & 255); })()
+  : '31 01 A5 4B ' + hex(l.item) + ' ' + hex(st.pwm) + ' ' + hex(Math.min(5, Math.max(1, Math.ceil(ms / 1000))));
+const onRes = (l) => (l.kind === 'fn' ? '6E D5 42' : '71 01 A5 4B');
+const offReq = (l) => (l.kind === 'fn' ? '2E D5 42 00 ' + hex(l.item) + ' 00 00' : '31 02 A5 4B');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function play() {
+  const m = mode(), r = rigOf(m), fx = FX.find((e) => e.id === st.effect);
+  const w = whyNot(m) || fx.needs(r);
+  if (w) { say('Not started: ' + w, 'warn'); return; }
+  const frames = framesOf(fx, r), ids = [];
+  frames.forEach((f) => f.on.forEach((id) => { if (ids.indexOf(id) < 0) ids.push(id); }));
+  const addrs = []; ids.forEach((id) => { if (addrs.indexOf(BY[id].addr) < 0) addrs.push(BY[id].addr); });
+  st.running = 'show'; st.stop = false; st.runMode = m; t0 = performance.now(); st.log = [];
+  say(fx.name + ' on' + (m === 'track' ? ' (track mode)' : ''), 'ok'); render();
+  addrs.forEach((a) => send(a, '10 03', '50 03 00 32 01 F4'));
+  const start = Date.now(), hold = {}, used = {}; let prev = [], step = 0, end = null;
+  while (true) {
+    const g = why(m);
+    if (st.stop) { end = [fx.name + ': stopped', 'dim']; break; }
+    if (g) { end = ['Stopped: ' + g, 'warn']; break; }
+    if (Date.now() - start >= st.seconds * 1000) { end = [fx.name + ': done', 'dim']; break; }
+    const f = frames[step % frames.length], want = [], per = {};
+    f.on.forEach((id) => { const l = r[id]; if (!l) return; if (l.kind === 'flm') { if (per[l.addr]) return; per[l.addr] = 1; } want.push(l); });
+    const wid = want.map((l) => l.id), now = Date.now();
+    prev.forEach((id) => { const l = r[id]; if (wid.indexOf(id) >= 0 || l.kind === 'fn' || (hold[id] || 0) <= now) return; send(l.addr, offReq(l), '71 02 A5 4B'); hold[id] = 0; });
+    want.forEach((l) => { if (l.kind !== 'fn' && (hold[l.id] || 0) >= now + f.ms + 100) return; send(l.addr, onReq(l, f.ms), onRes(l)); used[l.id] = l; if (l.kind !== 'fn') hold[l.id] = now + Math.max(1, Math.ceil(f.ms / 1000)) * 1000; });
+    st.lit = new Set(wid); paintLamps(); prev = wid; step++;
+    await sleep(f.ms);
+  }
+  Object.keys(used).forEach((id) => { const l = used[id]; send(l.addr, offReq(l), l.kind === 'fn' ? '6E D5 42' : '71 02 A5 4B'); });
+  addrs.forEach((a) => send(a, '10 01', '50 01 00 32 01 F4'));
+  const ran = Date.now() - start;
+  st.running = null; st.runMode = null; st.lit = new Set(); st.restUntil = step ? Date.now() + Math.max(10000, Math.round(ran / 2)) : 0;
+  say(end[0], end[1]); render();
+}
+async function test(id) {
+  const l = BY[id], w = whyNot('park', true);
+  if (w) { say('Test not started: ' + w, 'warn'); return; }
+  st.running = 'test'; st.ask = null; t0 = performance.now(); st.log = [];
+  say('Look at the car: ' + l.label, 'ok'); render();
+  send(l.addr, '10 03', '50 03 00 32 01 F4'); send(l.addr, onReq(l, 2000), onRes(l));
+  st.lit = new Set([id]); paintLamps();
+  for (let i = 0; i < 8 && !why('park'); i++) await sleep(250);
+  send(l.addr, offReq(l), l.kind === 'fn' ? '6E D5 42' : '71 02 A5 4B'); send(l.addr, '10 01', '50 01 00 32 01 F4');
+  st.lit = new Set(); st.running = null; st.ask = id; say('What did you see? ' + l.label, 'ok'); render();
+}
+function say(n, k) { st.note = n; st.kind = k || 'dim'; }
+
+/* the car, from above (ui.js drawCar, in SVG) */
+function carSVG() {
+  const W = 200, H = 330, P = (x, y) => (x * W).toFixed(1) + ',' + (y * H).toFixed(1);
+  const poly = (pts, f, extra) => '<polygon points="' + pts.map((p) => P(p[0], p[1])).join(' ') + '" fill="' + f + '"' + (extra || '') + '/>';
+  const body = [[.2,0],[.8,0],[.93,.025],[.985,.09],[1,.2],[1,.8],[.985,.93],[.93,.985],[.78,1],[.22,1],[.07,.985],[.015,.93],[0,.8],[0,.2],[.015,.09],[.07,.025]];
+  let s = '<svg viewBox="-34 -150 268 490" role="img" aria-label="The car from above; its lamps light up as the show plays">';
+  [[.24,.03],[.76,.03]].forEach((b, i) => { const x = b[0] * W, y = b[1] * H, d = i ? 1 : -1;
+    s += '<g class="beam"><polygon points="' + (x - 18) + ',' + y + ' ' + (x + 18) + ',' + y + ' ' + (x + 18 + (d > 0 ? 70 : 22)) + ',-140 ' + (x - 18 - (d < 0 ? 70 : 22)) + ',-140" fill="#dfeaff" opacity=".09"/>' +
+      '<polygon points="' + (x - 18) + ',' + y + ' ' + (x + 18) + ',' + y + ' ' + (x + 34) + ',-110 ' + (x - 34) + ',-110" fill="#dfeaff" opacity=".07"/></g>'; });
+  [[.13,.25],[.74,.86]].forEach((p) => [-.035, .965].forEach((fx) => { s += '<rect x="' + fx * W + '" y="' + p[0] * H + '" width="' + .07 * W + '" height="' + (p[1] - p[0]) * H + '" rx="5" fill="#06080c"/>'; }));
+  s += poly(body, '#18202d', ' stroke="#2a3546" stroke-width="1.5"');
+  s += poly([[.12,.04],[.88,.04],[.86,.25],[.14,.25]], '#1d2636');
+  s += '<line x1="' + .33 * W + '" y1="' + .05 * H + '" x2="' + .37 * W + '" y2="' + .24 * H + '" stroke="#ffffff1c"/><line x1="' + .67 * W + '" y1="' + .05 * H + '" x2="' + .63 * W + '" y2="' + .24 * H + '" stroke="#ffffff1c"/>';
+  s += '<rect x="' + .36 * W + '" y="' + .006 * H + '" width="' + .12 * W + '" height="' + .022 * H + '" rx="3" fill="#05070b"/><rect x="' + .52 * W + '" y="' + .006 * H + '" width="' + .12 * W + '" height="' + .022 * H + '" rx="3" fill="#05070b"/>';
+  s += poly([[.15,.255],[.85,.255],[.8,.36],[.2,.36]], '#0d1522') + poly([[.2,.362],[.8,.362],[.81,.74],[.19,.74]], '#141c29');
+  s += '<rect x="' + .29 * W + '" y="' + .4 * H + '" width="' + .42 * W + '" height="' + .2 * H + '" rx="6" fill="#0a1019"/>';
+  s += poly([[.105,.37],[.175,.37],[.175,.73],[.11,.72]], '#0d1522') + poly([[.825,.37],[.895,.37],[.89,.72],[.825,.73]], '#0d1522') + poly([[.19,.745],[.81,.745],[.84,.83],[.16,.83]], '#0d1522');
+  s += poly([[0,.29],[-.09,.3],[-.09,.33],[0,.335]], '#18202d') + poly([[1,.29],[1.09,.3],[1.09,.33],[1,.335]], '#18202d');
+  const seen = {};
+  LAMPS.forEach((l) => l.spots.forEach((p) => { const k = Math.round(p[0] * 200) + ':' + Math.round(p[1] * 200); if (seen[k]) return; seen[k] = 1;
+    const w = Math.max(6, p[2] * W), h = Math.max(5, p[3] * H); s += '<rect x="' + (p[0] * W - w / 2) + '" y="' + (p[1] * H - h / 2) + '" width="' + w + '" height="' + h + '" rx="' + Math.min(w, h) / 2 + '" fill="' + p[4] + '" opacity=".16"/>'; }));
+  LAMPS.forEach((l) => { s += '<g class="lamp" data-id="' + l.id + '">'; l.spots.forEach((p) => { const w = Math.max(6, p[2] * W), h = Math.max(5, p[3] * H), x = p[0] * W, y = p[1] * H, r0 = Math.min(w, h) / 2;
+    [15, 10, 5].forEach((g, i) => { s += '<rect class="g" x="' + (x - w / 2 - g) + '" y="' + (y - h / 2 - g) + '" width="' + (w + 2 * g) + '" height="' + (h + 2 * g) + '" rx="' + (r0 + g) + '" fill="' + p[4] + '" fill-opacity="' + [.07, .14, .3][i] + '"/>'; });
+    s += '<rect class="c" x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '" rx="' + r0 + '" fill="#fff" stroke="' + p[4] + '" stroke-width="2"/>'; }); s += '</g>'; });
+  return s + '</svg>';
+}
+let litShown = '';
+function paintLamps(set) {
+  const lit = set || st.lit, key = Array.from(lit).sort().join(',');
+  if (key === litShown) return; litShown = key;
+  document.querySelectorAll('.lamp').forEach((g) => g.classList.toggle('on', lit.has(g.dataset.id)));
+  const front = Array.from(lit).some((id) => BY[id] && BY[id].zone === 'front');
+  document.querySelectorAll('.beam').forEach((b) => b.classList.toggle('on', front));
+}
+
+/* welcome light: sample curves, the format of the headlamps' records 3009 / 300A */
+const SEQ = [{ id: 1, pairs: [[10,0],[40,100],[60,100],[30,20]] }, { id: 2, pairs: [[25,0],[20,60],[20,0],[20,60],[40,100]] }, { id: 4, pairs: [[50,0],[80,90],[30,90]] }];
+const TICK = 20;
+const tf = (seqs) => { const top = seqs.reduce((a, q) => q.pairs.reduce((m, p) => Math.max(m, p[1]), a), 0), k = top ? st.wl.peak / top : 1;
+  return seqs.map((q) => ({ id: q.id, pairs: q.pairs.map((p) => [p[0] ? Math.max(1, Math.min(255, Math.round(p[0] / st.wl.speed))) : 0, Math.min(100, Math.round(p[1] * k))]) })); };
+const view = (side) => tf(side === 'R' && !st.wl.mirror ? SEQ.map((q) => ({ id: q.id, pairs: q.pairs.map((p) => [Math.round(p[0] * 1.15), p[1]]) })) : SEQ);
+const lvl = (q, ms) => { let t = 0, from = 0; for (const p of q.pairs) { const d = p[0] * TICK; if (ms < t + d) return from + (p[1] - from) * (d ? (ms - t) / d : 1); t += d; from = p[1]; } return from; };
+const len = (seqs) => seqs.reduce((a, q) => Math.max(a, q.pairs.reduce((s, p) => s + p[0] * TICK, 0)), 0);
+const serialize = (seqs) => { const b = []; seqs.forEach((q) => { b.push(q.id, q.pairs.length >> 8, q.pairs.length & 255); q.pairs.forEach((p) => b.push(p[0], p[1])); }); b.push(0, 0, 0); while (b.length < 420) b.push(0); return b; };
+function chart(side) {
+  const seqs = view(side), L = len(seqs), cols = ['#81c4ff', '#ef2b2d', '#f4f7fb'];
+  let s = '<svg viewBox="0 0 600 120" preserveAspectRatio="none" style="width:100%;height:110px;display:block;background:#00000066;border-radius:8px">';
+  seqs.forEach((q, i) => { const pts = []; for (let k = 0; k <= 120; k++) { const ms = L * k / 120; pts.push((6 + 588 * k / 120).toFixed(1) + ',' + (112 - 104 * lvl(q, ms) / 100).toFixed(1)); } s += '<polyline fill="none" stroke="' + cols[i % 3] + '" stroke-width="2" vector-effect="non-scaling-stroke" points="' + pts.join(' ') + '"/>'; });
+  return s + '<line class="ph" data-side="' + side + '" x1="6" x2="6" y1="4" y2="116" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
+}
+
+/* pages */
+const TABS = ['Show', 'Lights', 'Welcome', 'Phone', 'Car'];
+const seg = (k, items) => '<div class="seg">' + items.map((it) => '<button data-act="set" data-k="' + k + '" data-v="' + it[0] + '" class="' + (String(st[k]) === String(it[0]) ? 'on' : '') + '">' + it[1] + '</button>').join('') + '</div>';
+function pShow() {
+  const m = mode(), r = rigOf(m), trackOn = st.track && st.accepted;
+  let h = '<div class="card carbox"><h3 style="justify-self:start">' + (trackOn ? 'Track mode' : st.running ? 'On the car' : 'Preview') + '</h3>' + carSVG() + '</div>';
+  if (st.track && !st.accepted && !st.running) {
+    return h + '<div class="disc"><h2>TRACK MODE: CLOSED TRACKS ONLY</h2><p>Shows run while the car drives, on the high beam, fog and cornering lights only: never the headlamp LEDs, brake lights or indicators.</p>' +
+      '<p class="em">Using it on public roads is not acceptable: it confuses and dazzles other road users and breaks traffic rules. Whoever switches it on takes full responsibility for what follows.</p>' +
+      '<div class="row"><button class="btn red" data-act="accept">I accept</button><button class="btn" data-act="trackoff">Track mode off</button></div><p style="color:var(--dim);font-size:15px">Asked again at every start of Ogni.</p></div>';
+  }
+  h += '<div class="card fxcard"><h3>Effect</h3><div class="fx">' + FX.map((e) => { const w = e.needs(r); return '<button class="fxc' + (e.id === st.effect ? ' on' : '') + (w ? ' off' : '') + '" data-act="pick" data-v="' + e.id + '"><b>' + e.name + '</b><span>' + esc(w || e.blurb) + '</span></button>'; }).join('') + '</div></div>';
+  const w = st.running ? null : whyNot(m);
+  h += '<div class="card"><h3>How</h3><div class="lbl">Speed</div>' + seg('speed', [['slow','Slow'],['normal','Normal'],['fast','Fast']]) +
+    '<div class="lbl">Length</div>' + seg('seconds', [[15,'15 s'],[30,'30 s'],[60,'60 s']]) +
+    (trackOn ? '<div class="trackband"><b>TRACK MODE · closed tracks only</b>High beam, fog and cornering lights only</div>'
+      : '<div class="lbl">Headlamp LED brightness</div>' + seg('pwm', [[20,'20%'],[40,'40%'],[60,'60%'],[80,'80%'],[100,'100%']])) +
+    '<div class="note ' + (st.running ? st.kind : w ? 'warn' : st.kind) + '">' + esc(st.running ? st.note : w || st.note) + '</div>' +
+    (st.running === 'show' ? '<button class="go stop" data-act="stop">STOP</button>' : '<button class="go" data-act="start"' + (w ? ' disabled' : '') + '>START</button>') + '</div>';
+  return h;
+}
+function pLights() {
+  const l = LAMPS[st.sel], w = whyNot('park', true), asking = st.ask === l.id;
+  return '<div class="card"><h3>Lights (' + LAMPS.length + ')</h3><div class="rows">' + LAMPS.map((x, i) => { const r = st.res[x.id];
+    return '<div class="lrow' + (i === st.sel ? ' on' : '') + '" data-act="sel" data-v="' + i + '"><span>' + x.label + ' <small>' + x.unit + '</small></span><span></span><span class="tag ' + (r || '') + '">' + (r === 'seen' ? 'lit' : r === 'none' ? 'nothing' : r === 'noise' ? 'odd' : 'not tested') + '</span></div>'; }).join('') + '</div></div>' +
+    '<div class="card"><h3>Test</h3><div style="display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr);gap:16px;align-items:start"><div class="carbox">' + carSVG() + '</div><div>' +
+    '<div style="font:700 24px Ubuntu">' + l.label + '</div><div style="color:var(--dim);margin:4px 0 12px">' + l.unit + (l.kind === 'fn' ? ' · driven on a car before' : ' · from BMW data, not yet on a car') + '</div>' +
+    '<p style="color:var(--dim);font-size:16px;margin:0 0 16px">A test lights this one lamp for 2 seconds. Watch the car, then say what you saw. ' + (l.kind === 'fn' ? 'Body controller functions join the shows unless marked "Nothing".' : 'LED channels join the shows only once seen lit.') + '</p>' +
+    (asking ? '<div style="font:700 20px Ubuntu;color:var(--red);margin-bottom:10px">What did you see?</div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"><button class="btn g" data-act="mark" data-v="seen">Lit</button><button class="btn" data-act="mark" data-v="none">Nothing</button><button class="btn w" data-act="mark" data-v="noise">Odd</button></div>'
+      : '<button class="btn red" style="width:100%" data-act="test"' + (w || st.running ? ' disabled' : '') + '>' + (st.running === 'test' ? 'Testing...' : 'Test this light') + '</button><div class="note ' + (w ? 'warn' : st.kind) + '">' + esc(st.running ? st.note : w || st.note) + '</div>') +
+    '</div></div></div>';
+}
+function pWelcome() {
+  const ctl = '<div class="card"><h3>Change, then export</h3><button class="btn red" style="width:100%" data-act="wread">Read from the car</button>' +
+    '<div class="lbl">Speed</div><div class="seg">' + [[.5,'0.5x'],[.75,'0.75x'],[1,'1x'],[1.5,'1.5x'],[2,'2x']].map((x) => '<button data-act="wset" data-k="speed" data-v="' + x[0] + '" class="' + (st.wl.speed === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div>' +
+    '<div class="lbl">Brightest</div><div class="seg">' + [50,75,100].map((x) => '<button data-act="wset" data-k="peak" data-v="' + x + '" class="' + (st.wl.peak === x ? 'on' : '') + '">' + x + '%</button>').join('') + '</div>' +
+    '<div class="lbl">Sides</div><div class="seg"><button data-act="wset" data-k="mirror" data-v="0" class="' + (!st.wl.mirror ? 'on' : '') + '">Each side its own</button><button data-act="wset" data-k="mirror" data-v="1" class="' + (st.wl.mirror ? 'on' : '') + '">Right = left</button></div>' +
+    '<button class="btn" style="width:100%;margin-top:14px" data-act="wexp"' + (st.wl.read ? '' : ' disabled') + '>Export for BimmerCode / E-Sys</button>' +
+    (st.wl.out ? '<pre class="exp mono" id="exp">' + esc(st.wl.out) + '</pre><button class="btn" style="margin-top:8px" data-act="copy">Copy</button>' : '<p style="color:var(--dim);font-size:15px">Ogni never writes coding: it exports the records for your coding tool.</p>') + '</div>';
+  if (!st.wl.read) return '<div class="card"><h3>Welcome light, as the headlamps hold it</h3><p style="font-size:18px;color:var(--dim)">Not read yet. Read it from the car: two plain reads per headlamp (22 30 09, 22 30 0A), nothing is written. Every read is kept as a backup.</p></div>' + ctl;
+  return '<div class="card"><h3>Welcome light, as the headlamps hold it</h3>' + ['L', 'R'].map((s) => { const v = view(s);
+    return '<div style="display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:14px;align-items:center;margin-bottom:12px"><div><div style="font:500 15px Ubuntu;color:var(--dim);margin-bottom:6px">' + (s === 'L' ? 'Left' : 'Right') + ' headlamp · FLM02X_' + s + ' · ' + v.length + ' sequences · ' + (len(v) / 1000).toFixed(1) + ' s</div>' + chart(s) + '</div>' +
+      '<svg viewBox="0 0 120 50" style="width:120px"><rect x="4" y="10" width="112" height="30" rx="15" fill="#0b0f16"/><rect class="hl" data-side="' + s + '" x="14" y="18" width="92" height="14" rx="7" fill="#f2f6ff" stroke="#dfeaff" stroke-width="6" stroke-opacity=".35" opacity="0"/></svg></div>'; }).join('') +
+    '<p style="color:var(--dim);font-size:13px;margin:0">Sample curves: the real ones come from the car.</p></div>' + ctl;
+}
+function qr() { let x = 99, s = '<svg viewBox="0 0 29 29" class="qr" shape-rendering="crispEdges"><rect width="29" height="29" fill="#fff"/>';
+  const fin = (a, b) => '<rect x="' + a + '" y="' + b + '" width="7" height="7" fill="#000"/><rect x="' + (a + 1) + '" y="' + (b + 1) + '" width="5" height="5" fill="#fff"/><rect x="' + (a + 2) + '" y="' + (b + 2) + '" width="3" height="3" fill="#000"/>';
+  for (let i = 2; i < 27; i++) for (let j = 2; j < 27; j++) { if ((i < 10 && j < 10) || (i < 10 && j > 18) || (i > 18 && j < 10)) continue; x = (x * 16807) % 2147483647; if (x % 2) s += '<rect x="' + i + '" y="' + j + '" width="1" height="1" fill="#000"/>'; }
+  return s + fin(2, 2) + fin(20, 2) + fin(2, 20) + '</svg>'; }
+function pPhone() {
+  return '<div class="card" style="display:grid;place-items:center;gap:8px"><h3 style="justify-self:start">Scan with the phone</h3>' + qr() + '<span style="color:var(--dim);font-size:13px">Sample code: the real one carries a new token at every start.</span></div>' +
+    '<div class="card"><h3>Phone remote</h3><p style="font-size:18px">1&nbsp; Turn on the car\'s Wi-Fi hotspot and connect the phone to it.<br>2&nbsp; Scan the code.<br>3&nbsp; The phone has every button of this screen, and the same checks.</p>' +
+    '<div class="chk"><span class="dot ok"></span>Phone server in Ogni: listening</div><div class="chk"><span class="dot ok"></span>Phone port on the hotspot (Ogni phone port): open</div><div class="chk"><span class="dot ok"></span>1 phone connected</div>' +
+    '<p class="mono" style="color:var(--dim)">http://172.16.222.97:18930/?t=…</p></div>';
+}
+function pCar() {
+  const m = mode(), checks = m === 'track' ? [['Allowed in Settings', st.allow], ['Track mode on, disclaimer accepted', st.track && st.accepted], ['The car\'s speed is read', true], ['Diagnostic link', st.link]]
+    : [['Allowed in Settings (parked, private ground)', st.allow], ['Selector in P', st.gear === 'P'], ['Standing still (speed 0)', st.kmh <= .5], ['Diagnostic link', st.link]];
+  return '<div class="card"><h3>May Ogni light the lamps?' + (m === 'track' ? ' (track mode)' : '') + '</h3>' + checks.map((c) => '<div class="chk"><span class="dot' + (c[1] ? ' ok' : '') + '"></span>' + c[0] + '</div>').join('') +
+    '<p style="color:var(--dim);margin-top:14px">Speed ' + st.kmh + ' km/h · selector ' + st.gear + '</p></div>' +
+    '<div class="card"><h3>Light units</h3>' + [['BDC_G05', '40', 'driven on a car before'], ['FLM02X_L', '43', 'from BMW data'], ['FLM02X_R', '44', 'from BMW data']].map((u) => '<div class="chk"><b>' + u[0] + '</b><span style="color:var(--dim);font-size:15px">0x' + u[1] + ' · ' + u[2] + '</span></div>').join('') +
+    '<p style="color:var(--dim);font-size:14px">Sample: the units expected on a 2019 G05. The car itself has not been scanned yet.</p><button class="btn" style="width:100%" data-act="scan">Scan again (reads only)</button></div>';
+}
+function pSettings() {
+  const row = (k, on, label, sub, cls) => '<button class="sw' + (on ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-act="tog" data-k="' + k + '"><span>' + label + '<small>' + sub + '</small></span><span class="knob"></span></button>';
+  return '<div class="card"><h3>Settings</h3>' +
+    row('allow', st.allow, 'Allow light shows', 'Parked in P on private ground, nobody in front; or track mode on a closed track') +
+    row('track', st.track, 'Track mode', 'Shows while driving, closed tracks only, never public roads. Off at every start of Ogni; asks for the disclaimer on Show.', 'trk') +
+    '<div class="sw static"><span>Colour theme<small>M Tricolour</small></span><span style="color:var(--dim)">›</span></div><div class="sw static"><span>Renderer<small>GPU 60 fps if installed (default)</small></span><span style="color:var(--dim)">›</span></div>' +
+    '<p style="color:var(--dim);font-size:14px;margin:12px 0 0">On the car this is the HMI\'s own settings list for Ogni (the Settings button on the bar).</p></div>';
+}
+function render() {
+  const m = mode();
+  $('tabs').innerHTML = TABS.map((t, i) => '<button data-act="tab" data-v="' + i + '" class="' + (i === st.tab ? 'on' : '') + '">' + t + '</button>').join('') + '<span class="sp"></span>' +
+    (st.track && st.accepted ? '<span class="badge r">Track</span>' : '') + (st.running ? '<span class="badge r">' + (st.running === 'show' ? 'Show' : 'Test') + '</span>' : whyNot(m) ? '<span class="badge w">Locked</span>' : '');
+  const pg = $('page');
+  pg.className = 'page ' + (st.tab === 0 ? 'show' : st.tab === 4 ? 'three' : st.tab === 5 ? 'one' : 'two');
+  pg.innerHTML = [pShow, pLights, pWelcome, pPhone, pCar, pSettings][st.tab]();
+  litShown = '';
+  paintLamps(st.running ? st.lit : new Set(st.tab === 1 && LAMPS[st.sel] ? [] : []));
+  const go = st.track && !st.accepted && st.tab === 0 && !st.running ? 'I accept' : st.tab === 1 ? (st.ask ? 'Lit' : 'Test light') : st.tab === 2 ? 'Read welcome' : st.tab === 4 ? 'Scan' : st.running ? 'Stop' : 'Start';
+  const asking = st.track && !st.accepted && st.tab === 0 && !st.running;
+  $('bar').innerHTML = '<button data-act="bargo"' + (asking ? ' class="hot"' : '') + '>' + go + '</button><button data-act="barnext">' + (asking ? 'Track mode off' : st.tab === 1 ? (st.ask ? 'Nothing' : 'Next light') : st.tab === 2 ? 'Export' : 'Next effect') + '</button><button data-act="barpage">Next page</button><button data-act="settings"' + (st.tab === 5 ? ' class="hot"' : '') + '>Settings</button>';
+  phone(); drawLog();
+}
+function phone() {
+  const m = mode(), r = rigOf(m), w = whyNot(m);
+  let h = '<div class="phd"><span class="stripe" style="margin:0;width:26px;height:4px"></span><b>OGNI</b><span class="pill ' + (st.running ? 'ok' : w ? 'warn' : 'ok') + '">' + esc(st.running ? (st.running === 'show' ? 'Show running' : 'Testing') : w || 'Ready') + '</span></div><div class="pbody">';
+  if (st.track && !st.accepted && !st.running) h += '<div class="ptrk"><b>TRACK MODE: CLOSED TRACKS ONLY</b><p class="ru">Режим трека — только закрытые трассы. На дорогах общего пользования недопустим: сбивает с толку и слепит других и нарушает правила. Кто включает, сам отвечает за последствия.</p><div class="pgo" style="margin-top:6px"><button class="st" data-act="accept">Принимаю</button><button data-act="trackoff">Track off</button></div></div>';
+  else if (st.track && st.accepted) h += '<div class="ptrk" style="border-width:1px"><b>TRACK MODE</b>High beam, fog, cornering lights</div>';
+  h += '<div class="pfx">' + FX.map((e) => '<button class="' + (e.id === st.effect ? 'on' : '') + '" data-act="pick" data-v="' + e.id + '"' + (e.needs(r) ? ' disabled' : '') + '>' + e.name + '</button>').join('') + '</div>';
+  h += '<div class="pgo"><button class="st" data-act="start"' + (st.running || w ? ' disabled' : '') + '>START</button><button data-act="stop"' + (st.running === 'show' ? '' : ' disabled') + '>STOP</button></div>';
+  h += '<p style="font-size:12px;color:var(--dim);margin:10px 2px 0">' + esc(st.note) + '</p></div>';
+  $('phone').innerHTML = h;
+}
+function drawLog() {
+  $('log').innerHTML = st.log.length ? st.log.map((l) => '<div class="lg"><span class="t">+' + l.t + '</span><span class="u">0x' + l.u + '</span><span>' + l.req + '<span class="r' + (l.bad ? ' bad' : '') + '">→ ' + l.res + ' · ' + l.ms + ' ms</span></span></div>').join('')
+    : '<p style="color:var(--dim);font-size:14px">Пока ничего. Нажмите START, протестируйте лампу или прочитайте welcome light.</p>';
+}
+
+/* actions: the screen, the phone and the bar call the same ones */
+function act(a, el) {
+  const v = el && el.dataset.v;
+  if (a === 'tab') { st.tab = +v; st.wl.out = null; }
+  else if (a === 'settings') { st.tab = 5; }
+  else if (a === 'barpage') { st.tab = (st.tab + 1) % 5; st.wl.out = null; }
+  else if (a === 'bargo') {
+    if (st.track && !st.accepted && st.tab === 0 && !st.running) return act('accept');
+    if (st.tab === 1) return st.ask ? act('mark', { dataset: { v: 'seen' } }) : act('test');
+    if (st.tab === 2) return act('wread');
+    if (st.tab === 4) return act('scan');
+    return act(st.running ? 'stop' : 'start');
+  }
+  else if (a === 'barnext') {
+    if (st.track && !st.accepted && st.tab === 0 && !st.running) return act('trackoff');
+    if (st.tab === 1) { if (st.ask) return act('mark', { dataset: { v: 'none' } }); st.sel = (st.sel + 1) % LAMPS.length; }
+    else if (st.tab === 2) return act('wexp');
+    else { const i = FX.findIndex((e) => e.id === st.effect); st.effect = FX[(i + 1) % FX.length].id; }
+  }
+  else if (a === 'tog') {
+    const k = el.dataset.k;
+    if (k === 'allow') { st.allow = !st.allow; $('allow').checked = st.allow; }
+    if (k === 'track') { st.track = !st.track; st.accepted = false; $('track').checked = st.track; if (!st.track && st.runMode === 'track') st.stop = true; if (st.track) st.tab = 0; }
+  }
+  else if (a === 'pick') { st.effect = v; }
+  else if (a === 'set') { const k = el.dataset.k; st[k] = k === 'speed' ? v : +v; }
+  else if (a === 'start') { play(); return; }
+  else if (a === 'stop') { st.stop = true; say('Stopping...', 'dim'); }
+  else if (a === 'accept') { st.accepted = true; say('Track mode on: high beam, fog and cornering lights only', 'warn'); }
+  else if (a === 'trackoff') { st.track = false; st.accepted = false; $('track').checked = false; }
+  else if (a === 'sel') { st.sel = +v; st.ask = null; }
+  else if (a === 'test') { test(LAMPS[st.sel].id); return; }
+  else if (a === 'mark') { st.res[LAMPS[st.sel].id] = v; st.ask = null; say(LAMPS[st.sel].label + ': ' + (v === 'seen' ? 'lit' : v === 'none' ? 'nothing' : 'odd')); }
+  else if (a === 'wread') { if (st.running) return; t0 = performance.now(); st.log = []; [0x43, 0x44].forEach((ad) => { send(ad, '22 30 09', '62 30 09 01 00 04 0A 00 28 64 3C 64 1E 14 … (252 bytes)'); send(ad, '22 30 0A', '62 30 0A 00 00 00 … (168 bytes)'); }); st.wl.read = true; }
+  else if (a === 'wset') { const k = el.dataset.k; st.wl[k] = k === 'mirror' ? v === '1' : +v; st.wl.out = null; }
+  else if (a === 'wexp') { const b = serialize(view('L')), hx = (arr) => arr.map(hex).join(''); st.wl.out = 'Ogni welcome light export - left headlamp (FLM02X_L)\nNot written by Ogni. Keep your coding backup, then write it with your coding tool.\nRecord 3009 (Staging1_Data, 252 bytes):\n' + hx(b.slice(0, 252)) + '\nRecord 300A (Staging2_Data, 168 bytes):\n' + hx(b.slice(252)); }
+  else if (a === 'copy') { try { navigator.clipboard.writeText(st.wl.out).then(() => { el.textContent = 'Copied'; }, () => { el.textContent = 'Copy blocked here'; }); } catch (e) { el.textContent = 'Copy blocked here'; } return; }
+  else if (a === 'scan') { t0 = performance.now(); st.log = []; send(0xDF, '22 F1 50', '40: 0F 26 80 · 43: 0F 26 C8 · 44: 0F 26 D8'); }
+  render();
+}
+document.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && !el.disabled) act(el.dataset.act, el); });
+
+/* the car simulator */
+$('gear').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (!b) return; st.gear = b.dataset.g; simUI(); render(); });
+$('spd').addEventListener('input', (e) => { st.kmh = +e.target.value; simUI(); renderLight(); });
+$('allow').addEventListener('change', (e) => { st.allow = e.target.checked; render(); });
+$('link').addEventListener('change', (e) => { st.link = e.target.checked; render(); });
+$('track').addEventListener('change', (e) => { st.track = e.target.checked; st.accepted = false; if (!st.track && st.runMode === 'track') st.stop = true; if (st.track) st.tab = 0; render(); });
+function simUI() { $('gearOut').textContent = st.gear; $('spdOut').textContent = st.kmh + ' км/ч'; document.querySelectorAll('#gear button').forEach((b) => b.classList.toggle('on', b.dataset.g === st.gear)); }
+let lightT = 0;
+function renderLight() { clearTimeout(lightT); lightT = setTimeout(render, 120); }
+
+/* the preview (before START) and the welcome playhead */
+const t00 = performance.now();
+function tick(now) {
+  if (!st.running && st.tab === 0 && !reduce && !(st.track && !st.accepted)) {
+    const fx = FX.find((e) => e.id === st.effect), r = rigOf(mode());
+    if (!fx.needs(r)) { const fr = framesOf(fx, r), round = fr.reduce((a, f) => a + f.ms, 0); let t = (now - t00) % round, on = new Set(); for (const f of fr) { if (t < f.ms) { on = new Set(f.on); break; } t -= f.ms; } paintLamps(on); }
+    else paintLamps(new Set());
+  } else if (!st.running && st.tab === 1) paintLamps(new Set());
+  if (st.tab === 2 && st.wl.read) ['L', 'R'].forEach((s) => { const v = view(s), L = len(v), t = (now - t00) % (L + 1500), ph = document.querySelector('.ph[data-side="' + s + '"]'), hl = document.querySelector('.hl[data-side="' + s + '"]');
+    if (ph) { const x = 6 + 588 * Math.min(1, t / L); ph.setAttribute('x1', x); ph.setAttribute('x2', x); }
+    if (hl) hl.setAttribute('opacity', (Math.min(1, v.reduce((m, q) => Math.max(m, lvl(q, Math.min(t, L))), 0) / 100)).toFixed(2)); });
+  requestAnimationFrame(tick);
+}
+setInterval(() => { if (!st.running && st.restUntil > Date.now() - 1000) render(); }, 1000);
+simUI(); render(); requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

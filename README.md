@@ -6,11 +6,25 @@ head unit itself: no OBD adapter, no subscription. Plus the headlamps' welcome l
 changed and exported for your coding tool. Ogni never writes coding.
 
 **Parked in P, standing still, on private ground, with nobody in front of the car. Don't look into the headlights.**
-Track mode (below) is the one exception: closed tracks only. Unofficial hobby project, not affiliated with BMW AG.
+[Track mode](#track-mode-closed-tracks-only) is the one exception: closed tracks only. Unofficial hobby project, not
+affiliated with BMW AG.
 
 > Status: built and tested on the bench (see [STATUS.md](STATUS.md)). It has **not run on a car yet**.
 
-![Show page](docs/screens/show.png)
+## Demo
+
+**[Try Ogni in your browser](https://htmlpreview.github.io/?https://github.com/sargsyanvlad/ogni/blob/main/docs/demo/index.html)**:
+the iDrive screen with Ogni, the phone remote, and a simulated car (gear, speed, Settings) beside it. Pick an effect and
+press START; shift to D or move the speed slider and the show stops; open **Settings** under the screen and switch on
+**Track mode** to see its disclaimer and a show while driving. The right-hand column lists the requests Ogni would send
+to the light units. Everything there is simulated: no car is connected. The page is
+[docs/demo/index.html](docs/demo/index.html): open it from a clone in any browser too.
+
+[![The demo: a show running](docs/screens/demo.png)](https://htmlpreview.github.io/?https://github.com/sargsyanvlad/ogni/blob/main/docs/demo/index.html)
+
+**Where things are:** Show, Lights, Welcome, Phone and Car are the app's page tabs. **Track mode** is in Ogni's
+**Settings** (the Settings button on the HMI bar), then accepted on the Show page; see
+[Track mode](#track-mode-closed-tracks-only) below.
 
 ## Install
 
@@ -29,6 +43,7 @@ Track mode (below) is the one exception: closed tracks only. Unofficial hobby pr
 | **Welcome** | Reads the headlamps' welcome light (two plain reads per headlamp), keeps every read, draws its curves and plays it. Change its speed and brightness, mirror left to right, then **Export** the two coding records as text for BimmerCode's expert mode or E-Sys. |
 | **Phone** | A QR code: the phone joins the car's hotspot and gets every button of the screen, with the same checks. |
 | **Car** | The checks (allowed, P, speed 0, diagnostic link, no Stop all), the light units found, the last requests and replies. |
+| **Settings** (bar button) | **Allow light shows** (off until you switch it on) and **Track mode** (off at every start; see below), colour theme, layout, renderer. |
 
 ## Track mode (closed tracks only)
 
