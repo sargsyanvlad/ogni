@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "components": [
+    {
+      "id": "ogni",
+      "kind": "app",
+      "title": "Ogni",
+      "version": "0.1.0",
+      "path": "apps/ogni",
+      "icon": "icon.png",
+      "mguHmi": ["ID7"],
+      "requires": { "ogni-net": "0.1.0" },
+      "build": {
+        "python": "kit/tools/build.py",
+        "args": ["{id}"],
+        "sdk": "oap-sdk",
+        "output": "dist/{id}@{version}.tgz"
+      }
+    },
+    {
+      "id": "ogni-net",
+      "kind": "tool",
+      "title": "Ogni phone port",
+      "version": "0.1.0",
+      "path": "native/ogni-net",
+      "mguHmi": ["ID7"],
+      "uninstallable": true
+    }
+  ]
+}

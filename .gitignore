@@ -1,0 +1,6 @@
+dist/
+oap-sdk/
+node_modules/
+preview/
+*.tmp
+.DS_Store

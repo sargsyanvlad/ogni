@@ -1,0 +1,63 @@
+'use strict';
+// Stand-ins for the car: a fake kit Diag that answers like the light units do, a fake clock, a quiet log.
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+const APP = path.join(ROOT, 'apps', 'ogni');
+
+function log() {
+    const lines = [];
+    const f = (lvl) => (...a) => lines.push(lvl + ' ' + a.join(' '));
+    return { lines, info: f('I'), warn: f('W'), error: f('E'), debug: f('D') };
+}
+
+/** A clock that only moves when the code sleeps, plus a per-request cost like the head unit's transport. */
+function clock(start) {
+    const c = { t: start || 1000000, now: () => c.t, sleep: (ms) => { c.t += Math.max(0, ms); return Promise.resolve(); } };
+    return c;
+}
+
+/**
+ * A fake Diag: physical(target, sid, data) answers from the light units' identities and behaviour.
+ * o.ids: Map addr -> [3 identity bytes]; o.refuse(addr, sid, data) -> NRC or null; o.cost: ms a request takes.
+ */
+function diag(o) {
+    const opt = o || {}, c = opt.clock;
+    const ids = opt.ids || new Map([[0x40, [0x0F, 0x26, 0x80]], [0x43, [0x0F, 0x26, 0xC8]], [0x44, [0x0F, 0x26, 0xD8]]]);
+    const d = {
+        p: {}, available: true, sent: [],
+        on() {}, removeListener() {},
+        async functional(sid, data) {
+            const m = new Map();
+            ids.forEach((b, a) => m.set(a, [0x62, 0xF1, 0x50].concat(b)));
+            m.set(0x12, [0x62, 0xF1, 0x50, 0x0F, 0x26, 0xE8]);       // a DME, not a light unit
+            return m;
+        },
+        async physical(target, sid, data, timeoutMs, accept) {
+            d.sent.push([target, sid].concat(data));
+            if (c) c.t += opt.cost === undefined ? 200 : opt.cost;
+            if (opt.silent && opt.silent(target, sid, data)) return null;
+            const nrc = opt.refuse ? opt.refuse(target, sid, data) : null;
+            let r;
+            if (nrc) r = [0x7F, sid, nrc];
+            else if (sid === 0x22 && data[0] === 0xF1 && data[1] === 0x50) r = ids.has(target) ? [0x62, 0xF1, 0x50].concat(ids.get(target)) : null;
+            else if (sid === 0x22 && data[0] === 0x30 && (data[1] === 0x09 || data[1] === 0x0A)) {
+                const all = opt.welcome && opt.welcome[target];
+                if (!all) r = [0x7F, 0x22, 0x31];
+                else r = [0x62, data[0], data[1]].concat(data[1] === 0x09 ? all.slice(0, 252) : all.slice(252, 420));
+            } else if (sid === 0x22) r = [0x62, data[0], data[1], 0, 0, 0];
+            else if (sid === 0x10) r = [0x50, data[0], 0x00, 0x32, 0x01, 0xF4];
+            else if (sid === 0x3E) r = [0x7E, 0x00];
+            else if (sid === 0x2E) r = [0x6E, data[0], data[1]];
+            else if (sid === 0x31) r = [0x71].concat(data.slice(0, 3));
+            else r = [0x7F, sid, 0x11];
+            if (r && accept && !accept(r)) return null;
+            return r;
+        },
+    };
+    return d;
+}
+
+/** A guard that says yes unless told otherwise. */
+function guard() { const g = { no: null, why: () => g.no, checks: () => [], snapshot: () => ({}) }; return g; }
+
+module.exports = { ROOT, APP, log, clock, diag, guard };
