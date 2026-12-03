@@ -20,6 +20,11 @@ Built and tested on the bench only. Never write "works" about the car: "passes o
 - Every lamp request has a finite time in the unit (functions <= 2 s, FLM/RLM <= 5 s). A run always ends with the
   lamps off and `10 01`, and writes / clears the run marker (`runner.js`).
 - Lighting needs the Guard: allowed setting, P, a fresh speed of 0, the link, no Stop all. Reads (scan, welcome) do not.
+- Track mode (owner's decision, 2026-12-03: the car is a track car) is the only way a show runs while driving: off at every
+  start, disclaimer accepted each time, `catalog.TRACK_LAMPS` only (high beam, fog, cornering lights), re-enforced in
+  `runner.play`. Never add headlamp LED channels, low beam, side / daytime lights, brake lights, indicators, hazard, rear
+  fog or reversing lights to it, and never drop the disclaimer or the reset at start. A park show must still stop when
+  the car moves. Lamp tests stay parked-only.
 - Head unit runs Node 8.16.2: ES2017 only (`test/syntax.test.js`).
 - The kit in `kit/` is the MIT MGU App Kit, unchanged (kit/UPSTREAM). No GPL code in this repo; facts only from GPL
   projects. Keep personal names out of repo files (LICENSE says "Ogni authors").

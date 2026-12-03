@@ -6,7 +6,7 @@ head unit itself: no OBD adapter, no subscription. Plus the headlamps' welcome l
 changed and exported for your coding tool. Ogni never writes coding.
 
 **Parked in P, standing still, on private ground, with nobody in front of the car. Don't look into the headlights.**
-Unofficial hobby project, not affiliated with BMW AG.
+Track mode (below) is the one exception: closed tracks only. Unofficial hobby project, not affiliated with BMW AG.
 
 > Status: built and tested on the bench (see [STATUS.md](STATUS.md)). It has **not run on a car yet**.
 
@@ -29,6 +29,29 @@ Unofficial hobby project, not affiliated with BMW AG.
 | **Welcome** | Reads the headlamps' welcome light (two plain reads per headlamp), keeps every read, draws its curves and plays it. Change its speed and brightness, mirror left to right, then **Export** the two coding records as text for BimmerCode's expert mode or E-Sys. |
 | **Phone** | A QR code: the phone joins the car's hotspot and gets every button of the screen, with the same checks. |
 | **Car** | The checks (allowed, P, speed 0, diagnostic link, no Stop all), the light units found, the last requests and replies. |
+
+## Track mode (closed tracks only)
+
+> **Track mode is for closed tracks and private ground only. Using it on public roads is not acceptable: it confuses
+> and dazzles other road users and breaks traffic rules. Whoever switches it on takes full responsibility for what
+> follows.**
+>
+> **Режим трека — только для закрытых трасс и частной территории. Использовать его на дорогах общего пользования
+> недопустимо: он сбивает с толку и слепит других участников движения и нарушает правила. Кто его включает, сам несёт
+> полную ответственность за последствия.**
+
+Track mode lets a show run while the car drives, for a car used on a track. In Settings, **Track mode** is off at every
+start of Ogni; switched on, it does nothing until its disclaimer is accepted on the screen or the phone. Then:
+
+- shows run at any speed and in any gear (the car's speed must still be read; Stop all, STOP and switching track mode off
+  end a show at once);
+- they light only the **high beam, front fog lights and cornering lights**: lights that come on top of the car's own.
+  Never the headlamps' LED channels (the low beam stays the car's at speed), never the low beam, side or daytime lights,
+  never brake lights, indicators, hazard, rear fog or reversing lights (those behind rely on them, on a track too);
+- a show started parked (with the headlamps' LEDs) still stops the moment the car moves, track mode or not;
+- lamp tests stay parked-only.
+
+![Track mode](docs/screens/track.png)
 
 ## How it works, and its limits
 

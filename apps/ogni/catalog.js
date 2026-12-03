@@ -80,6 +80,13 @@ const FN_COMMON = ['position', 'low', 'drl', 'high', 'indLeft', 'indRight', 'fog
     'reverse', 'parkLeft', 'parkRight', 'hazard'];
 /* Functions a show may use. The car's own welcome / goodbye light and the locator run their own sequences: test only. */
 const FN_TEST_ONLY = ['locator', 'maneuver', 'welcome', 'goodbye'];
+/*
+ * Track mode (shows while driving, closed tracks only): only lights that come on top of the car's own driving lights.
+ * Never the headlamps' LED channels (the low beam must stay the car's at speed), never the low beam, side lights or
+ * daytime lights (a timed function ending could switch the car's own light off), never brake lights, indicators,
+ * hazard, rear fog or reversing lights (those behind rely on them, on a track too).
+ */
+const TRACK_LAMPS = ['fn.high', 'fn.fog', 'fn.cornerLeft', 'fn.cornerRight'];
 
 /* RLM2 functions (TAB_RLM_LICHTFUNKTIONEN). */
 const RFN = {
@@ -222,5 +229,5 @@ function permitted(addr, sid, data) {
     return false;
 }
 
-module.exports = { BDC, FLM, RLM, LIGHT_ADDRESSES, UNITS, FN, FN_COMMON, FN_TEST_ONLY, RFN, MAX_FN_MS, MAX_SECONDS,
+module.exports = { BDC, FLM, RLM, LIGHT_ADDRESSES, UNITS, FN, FN_COMMON, FN_TEST_ONLY, TRACK_LAMPS, RFN, MAX_FN_MS, MAX_SECONDS,
     unitFor, otherName, lampsFor, onRequest, offRequest, positive, permitted, indexHex, hex2, seconds };

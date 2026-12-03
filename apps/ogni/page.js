@@ -52,11 +52,15 @@ label.k{display:block;font-size:12px;color:var(--dim);margin-top:10px}
 canvas{width:100%;height:120px;display:block;border-radius:10px;background:#00000066}
 a{color:var(--blue)}
 .lit{box-shadow:0 0 0 2px var(--red) inset}
+.trk{border:2px solid var(--red);border-radius:14px;padding:14px;margin:12px 0;background:linear-gradient(180deg,#2a0b0e,#12070a)}
+.trk b{display:block;letter-spacing:.08em;margin-bottom:8px}.trk p{margin:6px 0;font-size:14px}.trk .ru{color:#ffd2d4}
+.trk .grid{margin-top:12px}.band{background:#ef2b2d22;border:1px solid var(--red);border-radius:12px;padding:10px 12px;margin:12px 0;font-size:14px}
 </style></head><body>
 <header><div class="stripe"></div><h1>OGNI</h1><div id="pill" class="pill">connecting...</div></header>
 <nav><button data-p="show" class="on">Show</button><button data-p="lights">Lights</button><button data-p="welcome">Welcome</button><button data-p="car">Car</button></nav>
 <main>
 <section id="show" class="on">
+ <div id="track"></div>
  <div class="card"><h2>Effect</h2><div id="fx" class="grid"></div></div>
  <div class="card"><h2>How</h2>
   <label class="k">Speed</label><div class="seg" data-k="speed"><button data-v="slow">Slow</button><button data-v="normal">Normal</button><button data-v="fast">Fast</button></div>
@@ -102,13 +106,21 @@ function render(){
  const run=S.running,why=S.why;
  const p=$('pill');p.textContent=run?(run==='show'?'Show running':'Testing'):why||'Ready';p.className='pill '+(run?'ok':why?'warn':'ok');
  $('note').textContent=S.note||'';
+ const tr=S.track||{};
+ $('track').innerHTML=tr.on&&!tr.accepted&&!run?'<div class="trk"><b>TRACK MODE: CLOSED TRACKS ONLY</b>'+
+  '<p>Shows run while the car drives, on the high beam, fog and cornering lights only: never the headlamp LEDs, brake lights or indicators. Using it on public roads is not acceptable: it confuses and dazzles other road users and breaks traffic rules. Whoever switches it on takes full responsibility for what follows.</p>'+
+  '<p class="ru">Режим трека: только закрытые трассы. Шоу работает на ходу, только на дальнем, противотуманках и подсветке поворотов: без светодиодов фар, стоп-сигналов и поворотников. Использовать его на дорогах общего пользования недопустимо: он сбивает с толку и слепит других участников движения и нарушает правила. Кто его включает, сам несёт полную ответственность за последствия.</p>'+
+  '<div class="grid"><button class="b red" id="tok">I accept / Принимаю</button><button class="b" id="toff">Track mode off</button></div></div>'
+  :tr.active?'<div class="band"><b>TRACK MODE</b> · closed tracks only · '+esc((tr.lamps||[]).join(', '))+'</div>':'';
+ if($('tok'))$('tok').onclick=()=>act('trackaccept',{from:'phone'});
+ if($('toff'))$('toff').onclick=()=>act('trackoff');
  const prefs=Object.assign({},S.prefs,pick);
  $('fx').innerHTML=S.effects.map((e)=>'<button class="fx'+(prefs.effect===e.id?' on':'')+'" data-id="'+esc(e.id)+'"'+(e.why?' disabled':'')+'><b>'+esc(e.name)+'</b><span>'+esc(e.why||e.blurb)+'</span></button>').join('');
  $('fx').querySelectorAll('.fx').forEach((b)=>b.onclick=()=>{pick.effect=b.dataset.id;act('prefs',{effect:b.dataset.id});});
  document.querySelectorAll('.seg').forEach((s)=>s.querySelectorAll('button').forEach((b)=>b.classList.toggle('on',String(prefs[s.dataset.k])===b.dataset.v)));
  $('start').disabled=!!run||!!why;$('stop').disabled=!run;
  const lit=new Set(S.lit||[]);
- $('lamps').innerHTML=S.lamps.length?S.lamps.map((l)=>'<div class="row'+(lit.has(l.id)?' lit':'')+'"><div class="t">'+esc(l.label)+'<small>'+esc(l.unit)+(l.showable?'':' · test only')+'</small></div><span class="tag '+esc(l.result||'')+'">'+esc(l.result||'not tested')+'</span><button class="b" data-t="'+esc(l.id)+'"'+(run||why?' disabled':'')+'>Test</button></div>').join(''):'<p class="note">No light unit found yet: open Car and scan.</p>';
+ $('lamps').innerHTML=S.lamps.length?S.lamps.map((l)=>'<div class="row'+(lit.has(l.id)?' lit':'')+'"><div class="t">'+esc(l.label)+'<small>'+esc(l.unit)+(l.showable?'':' · test only')+'</small></div><span class="tag '+esc(l.result||'')+'">'+esc(l.result||'not tested')+'</span><button class="b" data-t="'+esc(l.id)+'"'+(run||S.testWhy?' disabled':'')+'>Test</button></div>').join(''):'<p class="note">No light unit found yet: open Car and scan.</p>';
  $('lamps').querySelectorAll('[data-t]').forEach((b)=>b.onclick=()=>act('test',{id:b.dataset.t}));
  const a=S.ask;
  $('ask').innerHTML=a?'<div class="ask"><b>What did you see? '+esc(a.label)+'</b><div class="grid" style="margin-top:10px"><button class="b ok" data-r="seen">Lit</button><button class="b" data-r="none">Nothing</button><button class="b dim" data-r="noise">Odd / noise</button></div></div>':'';

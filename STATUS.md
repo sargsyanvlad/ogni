@@ -1,8 +1,17 @@
 # Status
 
+## 0.2.0 (December 2026): track mode, bench only
+
+- Track mode: shows while driving, closed tracks only, behind a disclaimer accepted at every start; high beam, fog and
+  cornering lights only (`catalog.TRACK_LAMPS`, enforced again by the runner); a parked show still stops when the car
+  moves. Tested on the bench (guard rules, the runner while "driving", end to end with the setting, the disclaimer and
+  switching it off). Not run on a car.
+- Not verified for track mode: whether a BDC timed function that ends switches the car's own high beam or fogs off for a
+  moment while they are on; how the body controller treats these requests at speed.
+
 ## 0.1.0 (December 2026): built and tested on the bench, never run on a car
 
-What passes (`node test/run_all.js`, 24 tests):
+What passes (`node test/run_all.js`, 27 tests with 0.2.0):
 - Syntax for Node 8 (eslint at ES2017, and no library call newer than Node 8).
 - The telegram list: every request the builders make is permitted; coding writes, sessions other than 01/03, resets,
   security access, CommunicationControl and other units are not.

@@ -29,7 +29,7 @@ test('scan, test, show, stop, welcome read and export, end to end through the ap
     const welcome = W.serialize([{ id: 1, pairs: [[25, 100], [50, 100], [25, 0]] }, { id: 4, pairs: [[40, 60]] }]);
     const { headUnit } = require(path.join(tmp, 'kit/tools/hu-stub.js'));
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogni-e2e-data-'));
-    const hu = headUnit(stage, { live: true, dataDir, log: F.log(), sets: { allowed: true }, image: () => Promise.resolve() });
+    const hu = headUnit(stage, { live: true, dataDir, log: F.log(), sets: { allowed: true, track: true }, image: () => Promise.resolve() });
 
     // the fake car behind TASU: every request is logged and must be one of Ogni's
     const car = [], sessions = new Set(), bad = [];
@@ -64,12 +64,14 @@ test('scan, test, show, stop, welcome read and export, end to end through the ap
     await until(() => hu.ctx.ogni, 5000, 'the app');
     const app = hu.ctx.ogni;
     // parked in P, standing still: the car sends its speed again and again
+    const car0 = { kmh: 0, stage: 'P' };
     const feed = () => {
-        hu.feed('de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', { speedVehicleCentreOfGravity: 0 });
-        hu.feed('de.bmw.infrastructure.VehicleInformation', 'statusGearboxDrive', { statusActualStageDrive: 'P' });
+        hu.feed('de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', { speedVehicleCentreOfGravity: Math.round(car0.kmh * 64) });
+        hu.feed('de.bmw.infrastructure.VehicleInformation', 'statusGearboxDrive', { statusActualStageDrive: car0.stage });
     };
     const feeder = setInterval(feed, 200);
     try {
+        assert.strictEqual(app.state().track.on, false, 'track mode is off at every start, though saved on');
         await until(() => app.link.available && app.state().why === null, 4000, 'unlocked: ' + JSON.stringify(app.state().why));
         assert.strictEqual((await app.act('start', {})).ok, false, 'no show before a scan');
         await app.act('scan', {});
@@ -99,6 +101,26 @@ test('scan, test, show, stop, welcome read and export, end to end through the ap
         assert.ok(fs.existsSync(path.join(dataDir, 'ogni-welcome-left.txt')));
         const st = JSON.parse((await get(18930, '/api/state?t=' + app.remote.token)).body);
         assert.strictEqual(st.running, null);
+        // track mode: nothing before the disclaimer is accepted; then a show while driving, on track lamps only
+        await until(() => app.state().why === null, 15000, 'the rest after the show');
+        hu.ctx.settings.set('track', true, 'user');
+        assert.deepStrictEqual([app.state().track.on, app.state().track.accepted], [true, false]);
+        const refused = await app.act('start', { effect: 'strobe', seconds: 15 });
+        assert.ok(!refused.ok && /disclaimer/.test(refused.error), JSON.stringify(refused));
+        car0.kmh = 60; car0.stage = 'D';
+        await sleep(300);
+        assert.strictEqual((await app.act('trackaccept', { from: 'phone' })).ok, true);
+        await until(() => app.state().why === null, 3000, 'track mode open while driving: ' + app.state().why);
+        assert.ok(app.state().testWhy, 'lamp tests stay parked-only');
+        const before = car.length;
+        assert.strictEqual((await app.act('start', { effect: 'strobe', seconds: 15 })).ok, true);
+        await until(() => app.state().running === 'show', 2000, 'the track show');
+        await until(() => car.slice(before).filter((q) => q[1] === 0x2E).length >= 3, 6000, 'track flashes');
+        hu.ctx.settings.set('track', false, 'user');
+        await until(() => app.state().running === null, 5000, 'switching track mode off ends the show');
+        const trackReqs = car.slice(before).filter((q) => q[1] === 0x2E || q[1] === 0x31);
+        trackReqs.forEach((q) => assert.ok(q[0] === 0x40 && [0x05, 0x08, 0x09, 0x0A].indexOf(q[5]) >= 0, 'track lamp only: ' + q.map(C.hex2).join(' ')));
+        assert.strictEqual(sessions.size, 0, 'sessions left after the track show');
         assert.deepStrictEqual(bad, [], 'requests outside Ogni\'s list');
         assert.ok(!car.some((q) => q[1] === 0x2E && q[2] === 0x30), 'no coding write ever');
     } finally {

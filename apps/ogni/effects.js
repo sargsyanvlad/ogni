@@ -11,6 +11,8 @@
  * unit's transport, so a frame lights one or two lamps where it can: the frame then lasts what it says.
  */
 
+const { TRACK_LAMPS } = require('./catalog');
+
 const SPEED = { slow: 1.5, normal: 1, fast: 0.65 };
 const MIN_MS = 120;
 
@@ -22,9 +24,13 @@ function usable(lamp, result) {
     return lamp.kind === 'fn' ? true : result === 'seen';
 }
 
-function rigOf(lamps, results) {
+/** The lamps a show may use; track: only catalog.TRACK_LAMPS (the runner cuts a track show down to them again). */
+function rigOf(lamps, results, track) {
     const rig = {};
-    (lamps || []).forEach((l) => { if (usable(l, results && results[l.id])) rig[l.id] = l; });
+    (lamps || []).forEach((l) => {
+        if (track && TRACK_LAMPS.indexOf(l.id) < 0) return;
+        if (usable(l, results && results[l.id])) rig[l.id] = l;
+    });
     return rig;
 }
 
@@ -98,7 +104,7 @@ const EFFECTS = [
         },
     },
     {
-        id: 'heartbeat', name: 'Heartbeat', blurb: 'Lub-dub on the brake lights',
+        id: 'heartbeat', name: 'Heartbeat', blurb: 'Lub-dub, on the brake lights or up front',
         needs: (rig) => (first(rig, BEAT) ? null : 'needs the brake lights or a front lamp'),
         frames: (rig, o) => {
             const b = first(rig, BEAT);

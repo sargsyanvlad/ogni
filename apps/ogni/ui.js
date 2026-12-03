@@ -154,10 +154,33 @@ function drawCar(cv, t, x, y, w, h, lamps, lit, mark, beams) {
 
 /* ---------- pages ---------- */
 
+const DISCLAIMER = [
+    'Shows run while the car drives, on the high beam, fog and cornering lights only: never the headlamp LEDs,',
+    'brake lights or indicators.',
+    'Using it on public roads is not acceptable: it confuses and dazzles other road users and breaks traffic rules.',
+    'Whoever switches it on takes full responsibility for what follows.',
+];
+
+/** Track mode switched on, its disclaimer not yet accepted: the disclaimer over the effects, and two answers. */
+function trackAsk(cv, t, a) {
+    const x = 470, y = TOP, w = 1106, h = BOTTOM - TOP;
+    cv.card(x, y, w, h, 12, [[0, '#2a0b0e'], [1, '#12070a']]);
+    cv.strokeRoundRect(x, y, w, h, 12, 2, RED);
+    cv.fillRect(x + 24, y + 26, 6, 40, RED);
+    cv.text('TRACK MODE: CLOSED TRACKS ONLY', x + 46, y + 56, 30, '#ffffff', { font: 'bold', spacing: 1.2 });
+    DISCLAIMER.forEach((l, i) => cv.text(l, x + 46, y + 116 + i * 38 + (i >= 2 ? 16 : 0), 22, i >= 2 ? '#ffd2d4' : t.text, { font: i >= 2 ? 'bold' : 'label' }));
+    btn(cv, t, x + 46, y + 330, 480, 80, 'I accept', a.trackAccept, { primary: true, size: 30, key: 'trackok' });
+    btn(cv, t, x + 560, y + 330, 480, 80, 'Track mode off', a.trackOff, { color: '#ffffff', size: 26, key: 'trackoff' });
+    cv.text('Asked again at every start of Ogni.', x + 46, y + 448, 18, t.dim);
+}
+
 function pageShow(cv, t, v, a) {
     // the car, lit as the show (or its preview) lights it
-    card(cv, 24, TOP, 430, BOTTOM - TOP, v.running ? 'On the car' : v.scanned ? 'Preview' : 'Preview (a G05, until you scan)', t);
+    const track = v.track && v.track.active;
+    card(cv, 24, TOP, 430, BOTTOM - TOP, track ? 'Track mode' : v.running ? 'On the car' : v.scanned ? 'Preview' : 'Preview (a G05, until you scan)', t);
+    if (track) cv.fillRect(24 + 20, TOP + 38, 120, 3, RED);
     drawCar(cv, t, 144, 186, 190, 312, v.lamps, v.litShow, null, true);
+    if (v.track && v.track.on && !v.track.accepted && !v.running) { trackAsk(cv, t, a); return; }
     // effects
     card(cv, 470, TOP, 660, BOTTOM - TOP, 'Effect', t);
     const cw = 200, ch = 132, gx = 490, gy = 90;
@@ -177,8 +200,16 @@ function pageShow(cv, t, v, a) {
     seg(cv, t, 1166, 114, 390, 46, [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map((x) => ({ label: x[1], on: p.speed === x[0], run: () => a.set('speed', x[0]) })), 'speed');
     cv.text('Length', 1166, 190, 18, t.dim, { font: 'bold' });
     seg(cv, t, 1166, 198, 390, 46, [15, 30, 60].map((s) => ({ label: s + ' s', on: p.seconds === s, run: () => a.set('seconds', s) })), 'len');
-    cv.text('Headlamp LED brightness', 1166, 274, 18, t.dim, { font: 'bold' });
-    seg(cv, t, 1166, 282, 390, 46, [20, 40, 60, 80, 100].map((s) => ({ label: s + '%', on: p.pwm === s, run: () => a.set('pwm', s) })), 'pwm');
+    if (track) {
+        // no headlamp LEDs in track mode: what it lights instead of their brightness
+        cv.roundRect(1166, 258, 390, 72, 8, withAlpha(RED, 0.16));
+        cv.strokeRoundRect(1166, 258, 390, 72, 8, 1, withAlpha(RED, 0.7));
+        cv.text('TRACK MODE · closed tracks only', 1182, 286, 18, '#ffffff', { font: 'bold', spacing: 0.6 });
+        cv.text(fitText(cv, 'High beam, fog and cornering lights only', 17, 360), 1182, 314, 17, '#ffd2d4');
+    } else {
+        cv.text('Headlamp LED brightness', 1166, 274, 18, t.dim, { font: 'bold' });
+        seg(cv, t, 1166, 282, 390, 46, [20, 40, 60, 80, 100].map((s) => ({ label: s + '%', on: p.pwm === s, run: () => a.set('pwm', s) })), 'pwm');
+    }
     const why = v.running ? null : v.why || (v.scanned ? null : 'Scan the car first (Car page)');
     noteLine(cv, t, 1166, 362, 390, v.running ? v.note : why || v.note, v.running ? v.noteKind : why ? 'warn' : v.noteKind);
     if (v.running) btn(cv, t, 1166, 386, 390, 96, 'STOP', a.stop, { color: '#ffffff', size: 34, key: 'stop' });
@@ -234,9 +265,9 @@ function pageLights(cv, t, v, a) {
         btn(cv, t, 1236, 318, 160, 64, 'Nothing', () => a.mark(l.id, 'none'), { key: 'none' });
         btn(cv, t, 1406, 318, 150, 64, 'Odd', () => a.mark(l.id, 'noise'), { color: WARN, key: 'noise' });
     } else {
-        btn(cv, t, 1066, 318, 490, 64, v.running === 'test' ? 'Testing...' : 'Test this light', () => a.test(l.id), { primary: true, busy: !!(v.running || v.why), key: 'test' });
+        btn(cv, t, 1066, 318, 490, 64, v.running === 'test' ? 'Testing...' : 'Test this light', () => a.test(l.id), { primary: true, busy: !!(v.running || v.testWhy), key: 'test' });
     }
-    if (!(v.ask && v.ask.id === l.id)) noteLine(cv, t, 1066, 420, 490, v.running ? v.note : v.why || v.note, v.running ? v.noteKind : v.why ? 'warn' : v.noteKind);
+    if (!(v.ask && v.ask.id === l.id)) noteLine(cv, t, 1066, 420, 490, v.running ? v.note : v.testWhy || v.note, v.running ? v.noteKind : v.testWhy ? 'warn' : v.noteKind);
     cv.text('Turn the controller or tap a row to pick a light.', 1066, 470, 16, withAlpha(t.dim, 0.8));
 }
 
@@ -311,7 +342,7 @@ function qrCode(url) {
 }
 
 function pageCar(cv, t, v, a) {
-    card(cv, 24, TOP, 520, BOTTOM - TOP, 'May Ogni light the lamps?', t);
+    card(cv, 24, TOP, 520, BOTTOM - TOP, v.track && v.track.active ? 'May Ogni light the lamps? (track mode)' : 'May Ogni light the lamps?', t);
     v.checks.forEach((c, i) => { dot(cv, 52, 92 + i * 44, c[1]); cv.text(fitText(cv, c[0], 21, 440), 74, 99 + i * 44, 21, c[1] ? t.text : WARN); });
     const g = v.guardSnap;
     cv.text('Speed ' + (g.speed === null ? '--' : g.speed + ' km/h') + '   ·   selector ' + (g.stage || g.selection || '--'), 52, 340, 19, t.dim, { font: 'bold' });
@@ -350,7 +381,8 @@ function draw(cv, t, v, a, now) {
     else if (v.page === 2) pageWelcome(cv, t, v, a, at);
     else if (v.page === 3) pagePhone(cv, t, v, a);
     else pageCar(cv, t, v, a);
-    G.frame(cv, t, PAGES, v.page, [v.running && { text: v.running === 'show' ? 'SHOW' : 'TEST', color: RED },
+    G.frame(cv, t, PAGES, v.page, [v.track && v.track.active && { text: 'TRACK', color: RED },
+        v.running && { text: v.running === 'show' ? 'SHOW' : 'TEST', color: RED },
         !v.running && v.why && { text: 'LOCKED', color: 'warn' }]);
 }
 

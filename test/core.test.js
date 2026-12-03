@@ -240,5 +240,64 @@ test('store: results, prefs and the marker survive a restart; welcome reads are 
     assert.strictEqual(b.readWelcome(n1).x, 1);
 });
 
+test('track mode: the guard lets a track show run while driving only with track mode active; park rules unchanged', () => {
+    const c = F.clock(), link = { available: true };
+    let track = false;
+    const g = new Guard({ now: c.now, allowed: () => true, track: () => track, link });
+    g.feedSpeed({ speedVehicleCentreOfGravity: 64 * 80 }); g.feedStage({ statusActualStageDrive: 'D' });
+    assert.ok(/Track mode is off/.test(g.why('track')));
+    assert.ok(/stand still/.test(g.why('park')));
+    track = true;
+    assert.strictEqual(g.why('track'), null, 'driving at 80 km/h in D, track mode on');
+    assert.ok(/stand still/.test(g.why('park')), 'a park run never runs while driving, track mode or not');
+    assert.ok(/stand still/.test(g.why()), 'no mode is park');
+    c.t += 3000;
+    assert.ok(/speed/.test(g.why('track')), 'a track show needs a current speed too');
+    g.feedSpeed({ speedVehicleCentreOfGravity: 0 }); g.panic = true;
+    assert.ok(/Stop all/.test(g.why('track')));
+    assert.strictEqual(g.checks('track').length, 5);
+});
+
+test('track mode: only the high beam, fog and cornering lights; the runner cuts a full rig down itself', async () => {
+    assert.deepStrictEqual(C.TRACK_LAMPS, ['fn.high', 'fn.fog', 'fn.cornerLeft', 'fn.cornerRight']);
+    const lamps = C.lampsFor(G05), rig = FX.rigOf(lamps, allSeen(lamps), true);
+    assert.deepStrictEqual(Object.keys(rig).sort(), C.TRACK_LAMPS.slice().sort());
+    assert.ok(/rear/.test(FX.EFFECTS.find((e) => e.id === 'wave').needs(rig)), 'no rear lamp in track mode');
+    ['wigwag', 'strobe', 'police', 'sweep', 'sparkle', 'heartbeat'].forEach((id) => assert.strictEqual(FX.EFFECTS.find((e) => e.id === id).needs(rig), null, id));
+    // the full rig handed to a track show: still only track lamps reach the car
+    const x = rigAndRunner();
+    await x.r.play(FX.EFFECTS.find((e) => e.id === 'sparkle'), x.rig, { mode: 'track', seconds: 10 });
+    const lit = x.d.sent.filter((q) => q[1] === 0x2E || q[1] === 0x31);
+    assert.ok(lit.length > 5);
+    lit.forEach((q) => {
+        assert.strictEqual(q[0], 0x40, 'only the body controller: ' + hex(q));
+        assert.ok([0x05, 0x08, 0x09, 0x0A].indexOf(q[5]) >= 0, 'a track lamp: ' + hex(q));
+    });
+    assert.ok(!x.d.sent.some((q) => q[0] === 0x43 || q[0] === 0x44 || q[0] === 0x17), 'never the headlamps or rear lights');
+});
+
+test('track mode: a track show keeps running while driving; a park show stops the moment the car moves', async () => {
+    const x = rigAndRunner(), c = x.c;
+    const g = new Guard({ now: c.now, allowed: () => true, track: () => true, link: x.link });
+    x.r.guard = g;
+    g.feedStage({ statusActualStageDrive: 'D' });
+    // the car's speed comes with every request here (a moving car)
+    const feed = x.d.physical;
+    x.d.physical = function () { g.feedSpeed({ speedVehicleCentreOfGravity: 64 * 120 }); return feed.apply(this, arguments); };
+    g.feedSpeed({ speedVehicleCentreOfGravity: 64 * 120 });
+    assert.strictEqual(await x.r.play(FX.EFFECTS.find((e) => e.id === 'strobe'), x.rig, { mode: 'track', seconds: 15 }), true);
+    assert.ok(/done/.test(x.r.note), x.r.note);
+    assert.ok(x.r.history[0].ms >= 15000, 'ran its full length while driving');
+    // a park show (headlamp LEDs) started standing in P, then the car drives off
+    x.r.restUntil = 0; x.r.history = [];
+    g.feedStage({ statusActualStageDrive: 'P' });
+    let moving = false, n = 0;
+    x.d.physical = function () { if (++n > 6) { moving = true; g.feedStage({ statusActualStageDrive: 'D' }); } g.feedSpeed({ speedVehicleCentreOfGravity: moving ? 64 * 20 : 0 }); return feed.apply(this, arguments); };
+    g.feedSpeed({ speedVehicleCentreOfGravity: 0 });
+    await x.r.play(FX.EFFECTS.find((e) => e.id === 'wigwag'), x.rig, { seconds: 30 });
+    assert.ok(/Stopped: (The car must stand still|Select P)/.test(x.r.note), x.r.note);
+    assert.deepStrictEqual(x.d.sent.map(hex).slice(-2), ['43 10 01', '44 10 01'], 'the headlamps given back');
+});
+
 module.exports = () => run('core');
 if (require.main === module) module.exports().then((f) => process.exit(f ? 1 : 0));

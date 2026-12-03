@@ -43,10 +43,10 @@ class Runner extends EventEmitter {
 
     _say(note, kind) { this.note = note; this.noteKind = kind || 'dim'; this.emit('change'); }
 
-    /** Why a show may not start now (null: it may). */
-    whyNot() {
+    /** Why a show may not start now in this mode ('park' | 'track'; null: it may). */
+    whyNot(mode) {
         if (this.running) return 'A ' + this.running + ' is running';
-        const g = this.guard.why();
+        const g = this.guard.why(mode || 'park');
         if (g) return g;
         const now = this.now();
         if (now < this.restUntil) return 'Resting the lamps: ' + Math.ceil((this.restUntil - now) / 1000) + ' s';
@@ -110,12 +110,16 @@ class Runner extends EventEmitter {
 
     /**
      * Plays frames until o.seconds (at most SHOW_MAX_MS), stop(), the guard, or the units refusing.
-     * effect: { id, name, frames(rig, o) }; rig: { id: lamp }.
+     * effect: { id, name, frames(rig, o) }; rig: { id: lamp }; o.mode: 'park' (default) or 'track'. A track show only
+     * ever lights catalog.TRACK_LAMPS, whatever rig it is given, and the guard is asked in that mode every frame.
      */
-    async play(effect, rig, o) {
-        const why = this.whyNot() || (effect.needs ? effect.needs(rig) : null);
+    async play(effect, rig0, o) {
+        const opts = o || {}, mode = opts.mode === 'track' ? 'track' : 'park';
+        const rig = {};
+        Object.keys(rig0 || {}).forEach((id) => { if (mode === 'park' || C.TRACK_LAMPS.indexOf(id) >= 0) rig[id] = rig0[id]; });
+        const why = this.whyNot(mode) || (effect.needs ? effect.needs(rig) : null);
         if (why) { this._say('Not started: ' + why, 'warn'); return false; }
-        const opts = o || {};
+        this.mode = mode;
         const frames = effect.frames(rig, { speed: opts.speed || 'normal', rnd: opts.rnd });
         const ids = [];
         frames.forEach((f) => f.on.forEach((id) => { if (ids.indexOf(id) < 0 && rig[id]) ids.push(id); }));
@@ -125,14 +129,14 @@ class Runner extends EventEmitter {
         this._say(effect.name + ': starting...', 'dim');
         const t0 = this.now(), hold = {}, used = {};
         let end = null, fails = 0, step = 0;
-        await this._marker({ kind: 'show', at: t0, addrs: addrs, lamps: ids });
+        await this._marker({ kind: 'show', mode: mode, at: t0, addrs: addrs, lamps: ids });
         try {
             const bad = await this._sessions(addrs, 0x03);
             if (bad.length) { end = ['Not started: a unit refused the diagnostic session (' + bad.join(', ') + ')', 'warn']; return false; }
-            this._say(effect.name + ' on', 'ok');
+            this._say(effect.name + ' on' + (mode === 'track' ? ' (track mode)' : ''), 'ok');
             let prev = [];
             while (!this._stop) {
-                const g = this.guard.why();
+                const g = this.guard.why(mode);
                 if (g) { end = ['Stopped: ' + g, 'warn']; break; }
                 if (this.now() - t0 >= limit) { end = [effect.name + ': done', 'dim']; break; }
                 const f = frames[step % frames.length], at = this.now(), until = at + f.ms;
@@ -177,7 +181,7 @@ class Runner extends EventEmitter {
             this.history.push({ at: t0, ms: ran });
             this.history = this.history.filter((h) => this.now() - h.at < BUDGET_WINDOW_MS);
             this.restUntil = step > 0 ? this.now() + Math.max(REST_MIN_MS, Math.round(ran / 2)) : 0;
-            this.running = null; this.effect = null; this._stop = false;
+            this.running = null; this.effect = null; this.mode = null; this._stop = false;
             this.log.info('show ' + effect.id + ': ' + (end ? end[0] : 'ended') + ' after ' + step + ' frames, ' + Math.round(ran / 100) / 10 + ' s');
             this._say(end ? end[0] : 'Stopped', end ? end[1] : 'dim');
         }
@@ -185,7 +189,7 @@ class Runner extends EventEmitter {
 
     /** Lights one lamp for TEST_MS, then asks the screen what was seen ('tested' event). */
     async test(lamp, o) {
-        const why = this.whyNot();
+        const why = this.whyNot('park');
         if (why) { this._say('Test not started: ' + why, 'warn'); return false; }
         const pwm = (o && o.pwm) || 60, addrs = [lamp.addr];
         this.running = 'test'; this._stop = false;
@@ -201,7 +205,7 @@ class Runner extends EventEmitter {
             this._say('Look at the car: ' + lamp.label, 'ok');
             const t0 = this.now();
             while (!this._stop && this.now() - t0 < TEST_MS) {
-                const g = this.guard.why();
+                const g = this.guard.why('park');
                 if (g) { end = ['Test stopped: ' + g, 'warn']; break; }
                 if (!(await this._waitUntil(Math.min(t0 + TEST_MS, this.now() + 250), addrs))) break;
             }

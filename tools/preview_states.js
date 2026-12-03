@@ -40,7 +40,7 @@ function base(page) {
         checks: [['Allowed in Settings (parked, private ground)', true], ['Selector in P', true], ['Standing still (speed 0)', true], ['Diagnostic link', true], ['No "Stop all"', true]],
         lit: [], prefs: { effect: 'police', speed: 'normal', seconds: 30, pwm: 60 }, ask: null, effects,
         lamps, lampList: lamps.map((l) => ({ id: l.id, label: l.label, unit: l.unit, kind: l.kind, showable: l.showable, support: l.support, result: results[l.id] || null })),
-        selLamp: 3, scanning: false, litShow: new Set(), guardSnap: { speed: 0, stage: 'P', selection: 'P' },
+        selLamp: 3, scanning: false, testWhy: null, track: { on: false, accepted: false, active: false, lamps: [] }, litShow: new Set(), guardSnap: { speed: 0, stage: 'P', selection: 'P' },
         scan: { at: Date.now(), units, others: [], fnRead: null },
         trace: [
             { addr: 0x43, req: '10 03', res: '50 03 00 32 01 F4', ms: 210 }, { addr: 0x44, req: '10 03', res: '50 03 00 32 01 F4', ms: 190 },
@@ -74,4 +74,12 @@ v.welcome.view = { L: seqs, R: W.transform(seqs, { speed: 0.75 }) };
 v.welcome.note = 'Read and kept as a backup (2 files in the app\'s folder).'; v.welcome.noteKind = 'ok';
 shot('4-welcome-read', v, 1400);
 shot('5-phone', base(3));
+v = base(0); v.track = { on: true, accepted: false, active: false, lamps: [] }; v.why = 'Accept the track mode disclaimer first';
+shot('7-track-ask', v);
+v = base(0); v.track = { on: true, accepted: true, active: true, lamps: ['High beam', 'Front fog lights', 'Cornering light left', 'Cornering light right'] };
+v.running = 'show'; v.note = 'Strobe on (track mode)'; v.noteKind = 'ok'; v.prefs.effect = 'strobe';
+const trackRig = FX.rigOf(lamps, results, true);
+v.effects = FX.EFFECTS.map((e) => ({ id: e.id, name: e.name, blurb: e.blurb, why: e.needs(trackRig) }));
+v.litShow = new Set(['fn.high', 'fn.cornerLeft']);
+shot('8-track-running', v);
 shot('6-car', base(4));

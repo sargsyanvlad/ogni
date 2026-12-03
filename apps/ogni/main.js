@@ -38,22 +38,39 @@ async function core(bg) {
     const link = new Link({ diag, log });
     const listeners = [];
     const kick = () => listeners.forEach((fn) => { try { fn(); } catch (e) { /* a screen gone */ } });
-    const guard = new Guard({ allowed: () => settings.get('allowed') === true, link: link, onChange: kick });
+
+    const st = {
+        units: store.units(), scanning: false, ask: null, trackAccepted: false,
+        welcome: { sides: {}, reading: false, speed: 1, peak: 100, mirror: false, note: null, noteKind: 'dim' },
+    };
+    /*
+     * Track mode: off at every start of the app, whatever it was; switched on in Settings it does nothing until its
+     * disclaimer is accepted on the screen or the phone (act 'trackaccept'). Switching it off ends a track show.
+     */
+    if (settings.get('track') === true) { settings.set('track', false, 'app'); log.info('track mode: off at start'); }
+    const trackOn = () => settings.get('track') === true;
+    const trackActive = () => trackOn() && st.trackAccepted;
+    const mode = () => (trackActive() ? 'track' : 'park');
+
+    const guard = new Guard({ allowed: () => settings.get('allowed') === true, track: trackActive, link: link, onChange: kick });
     try { await guard.watch(bg.signals, log); } catch (e) { log.warn('guard: ' + (e && e.message || e)); }
     const runner = new Runner({ link: link, guard: guard, log: log, store: store });
     runner.on('change', kick);
+    if (settings.onChange) settings.onChange((k, v) => {
+        if (k !== 'track') return;
+        st.trackAccepted = false;
+        if (v !== true && runner.running === 'show' && runner.mode === 'track') runner.stop();
+        log.info('track mode ' + (v === true ? 'switched on: waiting for the disclaimer' : 'off'));
+        kick();
+    });
 
-    const st = {
-        units: store.units(), scanning: false, ask: null,
-        welcome: { sides: {}, reading: false, speed: 1, peak: 100, mirror: false, note: null, noteKind: 'dim' },
-    };
     let lamps = [], byId = {};
     const relamp = () => {
         lamps = st.units ? C.lampsFor(st.units.units) : [];
         byId = {}; lamps.forEach((l) => { byId[l.id] = l; });
     };
     relamp();
-    const rig = () => FX.rigOf(lamps, store.resultMap());
+    const rig = (m) => FX.rigOf(lamps, store.resultMap(), (m || mode()) === 'track');
     runner.on('tested', (id) => { st.ask = { id: id, label: byId[id] ? byId[id].label : id }; kick(); });
 
     if (bg.onPanic) bg.onPanic((on) => { guard.panic = !!on; if (on) runner.stop(); kick(); });
@@ -116,18 +133,30 @@ async function core(bg) {
             if (b.effect || b.speed || b.seconds || b.pwm) await act('prefs', b);
             const p = store.prefs(), fx = FX.EFFECTS.find((e) => e.id === p.effect);
             if (!fx) return { ok: false, error: 'pick an effect' };
-            const why = runner.whyNot() || (lamps.length ? fx.needs(rig()) : 'Scan the car first (Car page)');
+            if (trackOn() && !st.trackAccepted) return { ok: false, error: 'Accept the track mode disclaimer first' };
+            const m = mode();
+            const why = runner.whyNot(m) || (lamps.length ? fx.needs(rig(m)) : 'Scan the car first (Car page)');
             if (why) { runner._say('Not started: ' + why, 'warn'); return { ok: false, error: why }; }
-            runner.play(fx, rig(), { speed: p.speed, seconds: p.seconds, pwm: p.pwm }).catch((e) => log.error('show: ' + (e && e.stack || e)));
+            if (m === 'track') log.warn('track mode show: ' + fx.id + ' (closed tracks only; the user accepted the disclaimer)');
+            runner.play(fx, rig(m), { speed: p.speed, seconds: p.seconds, pwm: p.pwm, mode: m }).catch((e) => log.error('show: ' + (e && e.stack || e)));
             return { ok: true };
         }
         case 'stop':
             runner.stop(); st.ask = null; kick();
             return { ok: true };
+        case 'trackaccept':
+            if (!trackOn()) return { ok: false, error: 'Switch track mode on in Settings first' };
+            st.trackAccepted = true;
+            log.warn('track mode: disclaimer accepted (' + (b.from === 'phone' ? 'phone' : 'screen') + ')');
+            runner._say('Track mode on: high beam, fog and cornering lights only', 'warn');
+            return { ok: true };
+        case 'trackoff':
+            settings.set('track', false, 'user');
+            return { ok: true };
         case 'test': {
             const l = byId[b.id];
             if (!l) return { ok: false, error: 'unknown light' };
-            const why = runner.whyNot();
+            const why = runner.whyNot('park');
             if (why) return { ok: false, error: why };
             st.ask = null;
             runner.test(l, { pwm: prefs.pwm }).catch((e) => log.error('test: ' + (e && e.stack || e)));
@@ -179,10 +208,13 @@ async function core(bg) {
         return FX.EFFECTS.map((e) => ({ id: e.id, name: e.name, blurb: e.blurb, why: lamps.length ? e.needs(r) : null }));
     }
     function state() {
-        const r = rig(), res = store.resultMap(), w = st.welcome;
+        const m = mode(), r = rig(m), res = store.resultMap(), w = st.welcome;
         return {
             version: bg.spec && bg.spec.version, running: runner.running, note: runner.note, noteKind: runner.noteKind,
-            why: runner.whyNot(), checks: guard.checks(), lit: Array.from(runner.lit), prefs: store.prefs(), ask: st.ask,
+            why: trackOn() && !st.trackAccepted ? 'Accept the track mode disclaimer first' : runner.whyNot(m), testWhy: runner.whyNot('park'),
+            checks: guard.checks(m), lit: Array.from(runner.lit), prefs: store.prefs(), ask: st.ask,
+            track: { on: trackOn(), accepted: st.trackAccepted, active: trackActive(), running: runner.mode === 'track',
+                lamps: C.TRACK_LAMPS.map((id) => (byId[id] ? byId[id].label : id.replace('fn.', ''))) },
             effects: effectsView(r), scanned: lamps.length > 0,
             lamps: lamps.map((l) => ({ id: l.id, label: l.label, unit: l.unit, kind: l.kind, showable: l.showable, result: res[l.id] || null, usable: !!r[l.id] })),
             scan: st.units ? { at: st.units.at, units: st.units.units.map((u) => ({ addr: C.hex2(u.addr), name: u.name, support: u.support })),
@@ -214,9 +246,9 @@ mgu.run({
         let page = 0, sel = 0, drawPending = false;
 
         /* the effect's picture before it runs: its frames on this car (or a G05's body controller before a scan) */
-        function previewLit(now) {
+        function previewLit(now, track) {
             const lamps = app.lamps().length ? app.lamps() : C.lampsFor(DEMO_UNITS);
-            const r = FX.rigOf(lamps, app.store.resultMap()), fx = FX.EFFECTS.find((e) => e.id === app.store.prefs().effect);
+            const r = FX.rigOf(lamps, app.store.resultMap(), track), fx = FX.EFFECTS.find((e) => e.id === app.store.prefs().effect);
             if (!fx || fx.needs(r)) return new Set();
             const frames = fx.frames(r, { speed: app.store.prefs().speed, rnd: FX.seeded(7) }), round = FX.roundMs(frames);
             let t = now % round;
@@ -232,7 +264,7 @@ mgu.run({
             const w = app.st.welcome;
             return Object.assign(s, {
                 page: page, lamps: lamps, lampList: lampList, selLamp: sel, scanning: app.st.scanning,
-                litShow: app.runner.running ? app.runner.lit : previewLit(now), guardSnap: app.guard.snapshot(),
+                litShow: app.runner.running ? app.runner.lit : previewLit(now, s.track.active), guardSnap: app.guard.snapshot(),
                 trace: app.link.trace.slice(-12),
                 welcome: { sides: w.sides, view: { L: app.welcomeView('L'), R: app.welcomeView('R') }, reading: w.reading, speed: w.speed,
                     peak: w.peak, mirror: w.mirror, note: w.note, noteKind: w.noteKind },
@@ -253,19 +285,23 @@ mgu.run({
             welcomeRead: () => fire('welcomeread'),
             welcomeSet: (k, v) => fire('welcomeset', { k: k, v: v }),
             welcomeExport: () => fire('welcomeexport'),
+            trackAccept: () => fire('trackaccept', { from: 'screen' }),
+            trackOff: () => fire('trackoff'),
         };
 
         /* the HMI bar: two buttons that change with the page (for the software renderer and the controller) */
         let labels = {};
+        const asking = (v) => page === 0 && v.track.on && !v.track.accepted && !v.running;
         function barLabels(v) {
             const ask = v.ask && v.lampList[sel] && v.ask.id === v.lampList[sel].id;
-            const go = page === 1 ? (ask ? 'Lit' : 'Test light') : page === 2 ? 'Read welcome' : page === 4 ? 'Scan' : v.running ? 'Stop' : 'Start';
-            const next = page === 1 ? (ask ? 'Nothing' : 'Next light') : page === 2 ? 'Export' : 'Next effect';
+            const go = asking(v) ? 'I accept' : page === 1 ? (ask ? 'Lit' : 'Test light') : page === 2 ? 'Read welcome' : page === 4 ? 'Scan' : v.running ? 'Stop' : 'Start';
+            const next = asking(v) ? 'Track mode off' : page === 1 ? (ask ? 'Nothing' : 'Next light') : page === 2 ? 'Export' : 'Next effect';
             if (labels.go !== go) { labels.go = go; ui.text('BTN_GO', go); }
             if (labels.next !== next) { labels.next = next; ui.text('BTN_NEXT', next); }
         }
         ui.onClick('BTN_GO', () => {
             const v = view(Date.now()), l = v.lampList[sel];
+            if (asking(v)) return actions.trackAccept();
             if (page === 1 && l) return v.ask && v.ask.id === l.id ? actions.mark(l.id, 'seen') : actions.test(l.id);
             if (page === 2) return actions.welcomeRead();
             if (page === 4) return actions.scan();
@@ -273,6 +309,7 @@ mgu.run({
         });
         ui.onClick('BTN_NEXT', () => {
             const v = view(Date.now()), l = v.lampList[sel];
+            if (asking(v)) return actions.trackOff();
             if (page === 1) { if (l && v.ask && v.ask.id === l.id) return actions.mark(l.id, 'none'); sel = (sel + 1) % Math.max(1, v.lampList.length); return kick(); }
             if (page === 2) return actions.welcomeExport();
             const ids = FX.EFFECTS.map((e) => e.id), i = ids.indexOf(app.store.prefs().effect);
