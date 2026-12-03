@@ -68,6 +68,12 @@ start of Ogni; switched on, it does nothing until its disclaimer is accepted on 
 
 ![Track mode](docs/screens/track.png)
 
+In the [demo](https://htmlpreview.github.io/?https://github.com/sargsyanvlad/ogni/blob/main/docs/demo/index.html):
+Police at 120 km/h in D. Only the cornering lights flash; the effects that would need brake lights, indicators or more
+lamps are greyed out with the reason; every request goes to the body controller (0x40), none to the headlamps.
+
+![Track mode in the demo: Police at 120 km/h in D](docs/screens/demo-track.png)
+
 ## How it works, and its limits
 
 - Ogni talks to the light units over the head unit's own diagnostic transport (TASU): the body controller's timed light
