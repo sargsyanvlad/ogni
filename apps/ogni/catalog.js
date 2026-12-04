@@ -16,6 +16,13 @@
  *           Channel 0 is every LED of that headlamp.
  *   'rfn'   rear light function (RLM2, 0x17 / 0x1A / 0x1C / 0x1E): 2E A83B <function> <seconds>; 0 = off
  *   'rch'   rear light channel (RLM_1): 2E D6DA <channel> <seconds> <PWM %>; 0 seconds = off
+ *
+ * A headlamp held at its own lights (HOLD): on cars whose headlamps are FLM01 or FLE units (not driven channel by
+ * channel here), the headlamp's channels are read (22 D667 / 22 D631: per channel the current in 10 mA and the PWM %)
+ * and written back exactly as read (31 01 3000 <current, PWM> x channels): that headlamp then stays as it is, low beam
+ * and all, while the body controller's high beam flashes; the flash shows on the other side only. 31 02 3000, or
+ * leaving the session, gives it back to the car. Nothing brighter than the car's own: only values just read go back.
+ * The way and the numbers are from idrive7-apps (apps/ambient_config/strobe.js, MIT, police on the high beam).
  */
 
 const BDC = 0x40;
@@ -87,6 +94,15 @@ const FN_TEST_ONLY = ['locator', 'maneuver', 'welcome', 'goodbye'];
  * hazard, rear fog or reversing lights (those behind rely on them, on a track too).
  */
 const TRACK_LAMPS = ['fn.high', 'fn.fog', 'fn.cornerLeft', 'fn.cornerRight'];
+
+/* Headlamps that can be held at their own lights (see the top): the channel read, and how many channels. */
+const HOLD = {
+    flm01: { name: 'FLM01', read: [0xD6, 0x67], n: 12 },
+    fle: { name: 'FLE', read: [0xD6, 0x31], n: 7 },
+};
+const HOLD_ORDER = ['flm01', 'fle'];
+const HOLD_SET = [0x30, 0x00];
+const MAX_CUR = 150;               // 1500 mA in 10 mA steps: the most any headlamp channel is described with
 
 /* RLM2 functions (TAB_RLM_LICHTFUNKTIONEN). */
 const RFN = {
@@ -190,6 +206,26 @@ function offRequest(lamp) {
     if (lamp.kind === 'rch') return { addr: lamp.addr, sid: 0x2E, data: [0xD6, 0xDA, lamp.item, 0, 60] };
     throw new Error('unknown lamp kind ' + lamp.kind);
 }
+/**
+ * A held headlamp's channels from its read reply (62 <did> then current, PWM per channel), or null when the reply
+ * is not one: [{ cur, pwm }] x n.
+ */
+function holdChannels(kind, uds) {
+    const h = HOLD[kind];
+    if (!h || !uds || uds[0] !== 0x62 || uds[1] !== h.read[0] || uds[2] !== h.read[1] || uds.length < 3 + 2 * h.n) return null;
+    const out = [];
+    for (let i = 0; i < h.n; i++) out.push({ cur: Math.min(uds[3 + 2 * i], MAX_CUR), pwm: Math.min(uds[4 + 2 * i], 100) });
+    return out;
+}
+/** The request that holds a headlamp at these channels (as read): 31 01 3000 <current, PWM> x n. */
+function holdRequest(addr, chans) {
+    const data = [0x01].concat(HOLD_SET);
+    chans.forEach((c) => data.push(Math.min(c.cur, MAX_CUR) & 0xFF, Math.min(c.pwm, 100) & 0xFF));
+    return { addr: addr, sid: 0x31, data: data };
+}
+/** The request that gives a held headlamp back to the car. */
+const releaseRequest = (addr) => ({ addr: addr, sid: 0x31, data: [0x02].concat(HOLD_SET) });
+
 /** The positive reply's first byte for a request. */
 const positive = (sid) => sid + 0x40;
 
@@ -204,7 +240,8 @@ function permitted(addr, sid, data) {
         if (is([0xF1, 0x50])) return light || addr === 0xDF;
         if (addr === BDC) return is([0xD5, 0x42]);
         // the headlamps' LED channel readings, and their welcome light coding records (reads only)
-        if (addr === FLM.L || addr === FLM.R) return is([0xD6, 0xDB]) || is([0x30, 0x09]) || is([0x30, 0x0A]);
+        // and the held headlamps' channels (FLM01, FLE)
+        if (addr === FLM.L || addr === FLM.R) return is([0xD6, 0xDB]) || is([0x30, 0x09]) || is([0x30, 0x0A]) || HOLD_ORDER.some((k) => is(HOLD[k].read));
         return false;
     }
     if (!light) return false;
@@ -218,6 +255,14 @@ function permitted(addr, sid, data) {
     if (addr === FLM.L || addr === FLM.R) {
         if (sid !== 0x31) return false;
         if (is([0x02, 0xA5, 0x4B])) return true;
+        if (is([0x02].concat(HOLD_SET))) return true;
+        // a hold: 7 or 12 channels of current (at most MAX_CUR) and PWM (at most 100 %)
+        if (d[0] === 0x01 && d[1] === HOLD_SET[0] && d[2] === HOLD_SET[1]) {
+            const pairs = d.slice(3);
+            if (!HOLD_ORDER.some((k) => pairs.length === 2 * HOLD[k].n)) return false;
+            for (let i = 0; i < pairs.length; i += 2) if (pairs[i] > MAX_CUR || pairs[i + 1] > 100) return false;
+            return true;
+        }
         return is([0x01, 0xA5, 0x4B, null, null, null]) && d[3] <= 17 && d[4] <= 100 && d[5] >= 1 && d[5] <= MAX_SECONDS;
     }
     if (RLM[addr]) {
@@ -230,4 +275,5 @@ function permitted(addr, sid, data) {
 }
 
 module.exports = { BDC, FLM, RLM, LIGHT_ADDRESSES, UNITS, FN, FN_COMMON, FN_TEST_ONLY, TRACK_LAMPS, RFN, MAX_FN_MS, MAX_SECONDS,
-    unitFor, otherName, lampsFor, onRequest, offRequest, positive, permitted, indexHex, hex2, seconds };
+    HOLD, HOLD_ORDER, MAX_CUR, unitFor, otherName, lampsFor, onRequest, offRequest, holdChannels, holdRequest, releaseRequest,
+    positive, permitted, indexHex, hex2, seconds };

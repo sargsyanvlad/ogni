@@ -19,6 +19,11 @@ Built and tested on the bench only. Never write "works" about the car: "passes o
 - Ogni never writes coding. The welcome light is exported for BimmerCode / E-Sys.
 - Every lamp request has a finite time in the unit (functions <= 2 s, FLM/RLM <= 5 s). A run always ends with the
   lamps off and `10 01`, and writes / clears the run marker (`runner.js`).
+- The headlamp hold (0.4.0, the owner's ask of 2026-12-04: low beam on, three high beam flashes left, three right):
+  `31 01 3000` to an FLM01 / FLE headlamp with exactly the channel values just read (`22 D667` / `22 D631`), never
+  higher, at most 1500 mA / 100 % per channel in `permitted()`; let go with `31 02 3000` and `10 01`. It has no timer
+  of its own: it ends when the headlamp leaves the extended session (by itself, seconds after the last request, if
+  the app stops). Parked shows only, never in track mode.
 - Lighting needs the Guard: allowed setting, P, a fresh speed of 0, the link, no Stop all. Reads (scan, welcome) do not.
 - Track mode (owner's decision, 2026-12-03: the car is a track car) is the only way a show runs while driving: off at every
   start, disclaimer accepted each time, `catalog.TRACK_LAMPS` only (high beam, fog, cornering lights), re-enforced in

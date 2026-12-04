@@ -44,6 +44,10 @@ function diag(o) {
                 const all = opt.welcome && opt.welcome[target];
                 if (!all) r = [0x7F, 0x22, 0x31];
                 else r = [0x62, data[0], data[1]].concat(data[1] === 0x09 ? all.slice(0, 252) : all.slice(252, 420));
+            } else if (sid === 0x22 && opt.channels && opt.channels[target] && data[0] === 0xD6 && data[1] === opt.channels.did) {
+                // a headlamp that can be held (FLM01 22 D667): current (10 mA), PWM % per channel
+                r = [0x62, data[0], data[1]];
+                opt.channels[target].forEach((c) => r.push(c[0], c[1]));
             } else if (sid === 0x22) r = [0x62, data[0], data[1], 0, 0, 0];
             else if (sid === 0x10) r = [0x50, data[0], 0x00, 0x32, 0x01, 0xF4];
             else if (sid === 0x3E) r = [0x7E, 0x00];

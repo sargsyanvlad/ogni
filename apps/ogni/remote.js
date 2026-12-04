@@ -64,7 +64,7 @@ class Remote {
         this.log = o.log; this.api = o.api;
         this.port = o.port || PORT; this.helperPort = o.helperPort || HELPER_PORT;
         this.now = o.now || Date.now;
-        this.token = crypto.randomBytes(16).toString('hex');
+        this.token = crypto.randomBytes(8).toString('hex');      // 16 hex digits: a short address to type, a small QR code
         this.server = null; this.listening = false; this.error = null;
         this.helper = { ready: false, running: null, error: 'not asked yet', version: null, packets: null };
         this.hits = new Map();          // ip -> { minute, n, bad }

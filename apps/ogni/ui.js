@@ -86,17 +86,27 @@ function glow(cv, cx, cy, w, h, colour, k) {
     cv.roundRect(cx - w / 2 + 1, cy - h / 2 + 1, Math.max(2, w - 2), Math.max(2, h - 2), Math.max(1, r0 - 1), withAlpha('#ffffff', Math.min(1, 0.5 + 0.5 * k)));
 }
 
+/** The spots of a lamp lit now: all of them, one side's ('id@L' / 'id@R': the high beam on one side), or none. */
+function litSpots(l, lit) {
+    if (lit.has(l.id)) return l.spots;
+    if (lit.has(l.id + '@L')) return l.spots.filter((s) => s[0] < 0.5);
+    if (lit.has(l.id + '@R')) return l.spots.filter((s) => s[0] >= 0.5);
+    return null;
+}
+
 /**
- * lamps: every lamp of the car (dim outlines), lit: Set of lamp ids lit now, mark: a lamp id to point out.
- * beams: draws the light ahead when a front lamp is lit.
+ * lamps: every lamp of the car (dim outlines), lit: Set of lamp ids lit now ('fn.high@L': that side only), mark: a
+ * lamp id to point out. beams: draws the light ahead when a front lamp is lit.
  */
 function drawCar(cv, t, x, y, w, h, lamps, lit, mark, beams) {
     const P = (fx, fy) => [x + fx * w, y + fy * h];
-    // light ahead of the car
-    const front = lamps.filter((l) => lit.has(l.id) && l.zone === 'front');
+    // light ahead of the car, on the side (or sides) lit
+    const front = lamps.filter((l) => l.zone === 'front' && litSpots(l, lit));
     if (beams && front.length) {
         const k = front.some((l) => l.key === 'high' || l.kind === 'flm') ? 1 : 0.6;
-        [0.24, 0.76].forEach((fx) => {
+        const xs = [];
+        front.forEach((l) => litSpots(l, lit).forEach((s) => { const fx = s[0] < 0.5 ? 0.24 : 0.76; if (xs.indexOf(fx) < 0) xs.push(fx); }));
+        xs.forEach((fx) => {
             const a = P(fx - 0.09, 0.03), b = P(fx + 0.09, 0.03);
             const spread = w * 0.55, top = Math.max(TOP + 10, y - h * 0.45);
             cv.fill([a, b, [b[0] + spread * (fx < 0.5 ? 0.2 : 0.6), top], [a[0] - spread * (fx < 0.5 ? 0.6 : 0.2), top]], withAlpha('#dfeaff', 0.08 * k));
@@ -140,8 +150,8 @@ function drawCar(cv, t, x, y, w, h, lamps, lit, mark, beams) {
     }));
     // what is lit
     lamps.forEach((l) => {
-        if (!lit.has(l.id)) return;
-        l.spots.forEach((s) => glow(cv, x + s[0] * w, y + s[1] * h, Math.max(6, s[2] * w), Math.max(5, s[3] * h), s[4], 1));
+        const spots = litSpots(l, lit);
+        if (spots) spots.forEach((s) => glow(cv, x + s[0] * w, y + s[1] * h, Math.max(6, s[2] * w), Math.max(5, s[3] * h), s[4], 1));
     });
     if (mark) {
         const l = lamps.find((m) => m.id === mark);
@@ -212,9 +222,11 @@ function pageShow(cv, t, v, a) {
     }
     const why = v.running ? null : v.why || (v.scanned ? null : 'Scan the car first (Car page)');
     noteLine(cv, t, 1166, 362, 390, v.running ? v.note : why || v.note, v.running ? v.noteKind : why ? 'warn' : v.noteKind);
-    if (v.running) btn(cv, t, 1166, 378, 390, 92, 'STOP', a.stop, { color: '#ffffff', size: 34, key: 'stop' });
-    else btn(cv, t, 1166, 378, 390, 92, 'START', a.start, { primary: true, busy: !!why, size: 34, key: 'start' });
-    cv.text(fitText(cv, 'Light switch at 0: the car\'s own lights stay out of the show', 15, 390), 1166, 496, 15, withAlpha(t.dim, 0.85));
+    if (v.running) btn(cv, t, 1166, 376, 390, 84, 'STOP', a.stop, { color: '#ffffff', size: 34, key: 'stop' });
+    else btn(cv, t, 1166, 376, 390, 84, 'START', a.start, { primary: true, busy: !!why, size: 34, key: 'start' });
+    // the light switch: the strobes flash the high beam over the car's own low beam; the rest want the car's dark
+    cv.text(fitText(cv, 'Light switch on low beam for the strobes:', 15, 390), 1166, 484, 15, withAlpha(t.dim, 0.85));
+    cv.text(fitText(cv, 'the low beam stays on. At 0 for the others.', 15, 390), 1166, 503, 15, withAlpha(t.dim, 0.85));
 }
 
 function wrap(cv, text, x, y, w, size, lh, colour, maxLines) {
@@ -328,13 +340,11 @@ function pagePhone(cv, t, v, a, at) {
     const r = v.remote, h = r.helper || {}, seen = r.seen || { n: 0 }, now = at || Date.now();
     card(cv, 24, TOP, 520, BOTTOM - TOP, 'Scan with the phone', t);
     if (r.url && r.listening) {
-        const q = qrCode(r.url), n = q.size + 8, s = Math.floor(340 / n), size = n * s, x = 24 + (520 - size) / 2, y = 92;
-        cv.roundRect(x - 6, y - 6, size + 12, size + 12, 10, '#ffffff');
-        for (let yy = 0; yy < q.size; yy++) for (let xx = 0; xx < q.size; xx++) if (q.get(xx, yy)) cv.fillRect(x + (xx + 4) * s, y + (yy + 4) * s, s, s, '#000000');
+        const size = drawQr(cv, qrCode(r.url), 24 + 260, 78, 352);
         // the address to type, when the camera will not open it: the token on its own line
         const cut = r.url.indexOf('?');
-        cv.text(r.url.slice(0, cut), 284, y + size + 40, 20, t.text, { align: 'center', font: 'bold' });
-        cv.text(fitText(cv, r.url.slice(cut), 16, 480), 284, y + size + 66, 16, t.dim, { align: 'center' });
+        cv.text(r.url.slice(0, cut), 284, 78 + size + 30, 22, t.text, { align: 'center', font: 'bold' });
+        cv.text(fitText(cv, r.url.slice(cut), 20, 480), 284, 78 + size + 58, 20, t.text, { align: 'center', font: 'bold' });
     } else cv.text(r.error ? 'Phone server: ' + r.error : 'Starting the phone server...', 48, 140, 22, WARN, { font: 'bold' });
     card(cv, 560, TOP, 1016, BOTTOM - TOP, 'Phone remote', t);
     [
@@ -359,8 +369,31 @@ function pagePhone(cv, t, v, a, at) {
 
 let qrCache = { url: null, q: null };
 function qrCode(url) {
-    if (qrCache.url !== url) qrCache = { url: url, q: qr.encode(Buffer.from(url), { ecl: 'M' }) };
+    if (qrCache.url !== url) qrCache = { url: url, q: qr.encode(Buffer.from(url), { ecl: 'L' }) };
     return qrCache.q;
+}
+
+/**
+ * A QR code, black on white with its quiet zone (4 modules), centred on cx from top y, at most box page px a side.
+ * The page is scaled onto the screen (cv.textScale screen px a page px, 1.165 on the car's full layout): each module
+ * is a whole number of screen pixels and a row's dark run one rect, so no light seams between modules to trip a
+ * phone's reader (as the kit's QR log draws its codes). Returns the side drawn, page px.
+ */
+function drawQr(cv, q, cx, y, box) {
+    const sc = cv.textScale || 1, n = q.size + 8, dev = Math.max(1, Math.floor(box * sc / n)), side = dev * n / sc;
+    const ox = Math.round((cx - side / 2) * sc), oy = Math.round(y * sc);
+    const at = (o, k) => (o + k * dev) / sc;
+    cv.fillRect(at(ox, 0), at(oy, 0), side, side, '#ffffff');
+    for (let yy = 0; yy < q.size; yy++) {
+        for (let xx = 0; xx < q.size;) {
+            if (!q.get(xx, yy)) { xx++; continue; }
+            let e = xx;
+            while (e < q.size && q.get(e, yy)) e++;
+            cv.fillRect(at(ox, xx + 4), at(oy, yy + 4), (e - xx) * dev / sc, dev / sc, '#000000');
+            xx = e;
+        }
+    }
+    return side;
 }
 
 function pageCar(cv, t, v, a) {
@@ -380,9 +413,18 @@ function pageCar(cv, t, v, a) {
             cv.text('0x' + hex(u.addr) + ' · ' + (u.support === 'car' ? 'driven on a car before' : 'from BMW data'), 760, y, 17, t.dim);
             y += 34;
         });
-        (sc.others || []).forEach((u) => { cv.text(u.name + ' (0x' + hex(u.addr) + ', ' + u.index + '): not driven', 584, y, 17, WARN); y += 28; });
+        (sc.others || []).forEach((u) => {
+            // headlamps not driven channel by channel, but held a side at a time for the strobes
+            const held = sc.hold && (hex(u.addr) === '43' || hex(u.addr) === '44');
+            cv.text(u.name + ' (0x' + hex(u.addr) + ', ' + u.index + '): ' + (held ? 'held a side at a time' : 'not driven'), 584, y, 17, held ? t.dim : WARN);
+            y += 28;
+        });
         if (!sc.units.length) { cv.text('No light unit Ogni drives answered.', 584, y, 19, WARN); y += 30; }
         if (sc.fnRead) { cv.text(fitText(cv, 'Body controller light functions: ' + sc.fnRead, 17, 470), 584, y, 17, WARN); y += 28; }
+        // the strobes' sides: the headlamps held a side at a time, or both sides together
+        cv.text(fitText(cv, sc.hold ? 'Headlamps ' + sc.hold.name + ': high beam a side at a time' : 'Headlamps: no side of their own (high beam both sides)', 17, 470),
+            584, y, 17, sc.hold ? OK : t.dim);
+        y += 28;
         cv.text('Scanned ' + new Date(sc.at).toLocaleString(), 584, Math.max(y + 10, 380), 16, t.dim);
     }
     btn(cv, t, 584, 410, 472, 70, v.scanning ? 'Scanning...' : 'Scan again (reads only)', a.scan, { busy: !!v.scanning || !!v.running, key: 'scan' });
@@ -394,7 +436,8 @@ function pageCar(cv, t, v, a) {
     });
 }
 
-const hex = (n) => (n < 16 ? '0' : '') + Number(n).toString(16).toUpperCase();
+/* an address as two hex digits: a number, or already hex (main.js state() hands the scan's addresses in as '40') */
+const hex = (n) => (typeof n === 'string' ? n : (n < 16 ? '0' : '') + Number(n).toString(16).toUpperCase());
 
 function draw(cv, t, v, a, now) {
     const at = now || Date.now();
@@ -408,4 +451,4 @@ function draw(cv, t, v, a, now) {
         !v.running && v.why && { text: 'LOCKED', color: 'warn' }]);
 }
 
-module.exports = { draw, drawCar, PAGES };
+module.exports = { draw, drawCar, drawQr, PAGES };

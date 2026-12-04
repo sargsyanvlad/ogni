@@ -71,6 +71,8 @@ async function core(bg) {
     };
     relamp();
     const rig = (m) => FX.rigOf(lamps, store.resultMap(), (m || mode()) === 'track');
+    /* the headlamps can be held a side at a time (scan: catalog HOLD); parked shows only */
+    const holdFor = (m) => ((m || mode()) === 'park' && st.units && st.units.hold ? st.units.hold : null);
     runner.on('tested', (id) => { st.ask = { id: id, label: byId[id] ? byId[id].label : id }; kick(); });
 
     if (bg.onPanic) bg.onPanic((on) => { guard.panic = !!on; if (on) runner.stop(); kick(); });
@@ -138,7 +140,7 @@ async function core(bg) {
             const why = runner.whyNot(m) || (lamps.length ? fx.needs(rig(m)) : 'Scan the car first (Car page)');
             if (why) { runner._say('Not started: ' + why, 'warn'); return { ok: false, error: why }; }
             if (m === 'track') log.warn('track mode show: ' + fx.id + ' (closed tracks only; the user accepted the disclaimer)');
-            runner.play(fx, rig(m), { speed: p.speed, seconds: p.seconds, pwm: p.pwm, mode: m }).catch((e) => log.error('show: ' + (e && e.stack || e)));
+            runner.play(fx, rig(m), { speed: p.speed, seconds: p.seconds, pwm: p.pwm, mode: m, hold: holdFor(m) }).catch((e) => log.error('show: ' + (e && e.stack || e)));
             return { ok: true };
         }
         case 'stop':
@@ -204,21 +206,24 @@ async function core(bg) {
     }
 
     /* ---------- what the screen and the phone show ---------- */
-    function effectsView(r) {
-        return FX.EFFECTS.map((e) => ({ id: e.id, name: e.name, blurb: e.blurb, why: lamps.length ? e.needs(r) : null }));
+    function effectsView(r, m) {
+        const hold = !!holdFor(m) && !!r['fn.high'];
+        return FX.EFFECTS.map((e) => ({ id: e.id, name: e.name, blurb: e.blurbFor && lamps.length ? e.blurbFor(r, hold) : e.blurb,
+            why: lamps.length ? e.needs(r) : null }));
     }
     function state() {
         const m = mode(), r = rig(m), res = store.resultMap(), w = st.welcome;
         return {
             version: bg.spec && bg.spec.version, running: runner.running, note: runner.note, noteKind: runner.noteKind,
             why: trackOn() && !st.trackAccepted ? 'Accept the track mode disclaimer first' : runner.whyNot(m), testWhy: runner.whyNot('park'),
-            checks: guard.checks(m), lit: Array.from(runner.lit), prefs: store.prefs(), ask: st.ask,
+            checks: guard.checks(m), lit: Array.from(runner.lit).map((id) => id.split('@')[0]), prefs: store.prefs(), ask: st.ask,
             track: { on: trackOn(), accepted: st.trackAccepted, active: trackActive(), running: runner.mode === 'track',
                 lamps: C.TRACK_LAMPS.map((id) => (byId[id] ? byId[id].label : id.replace('fn.', ''))) },
-            effects: effectsView(r), scanned: lamps.length > 0,
+            effects: effectsView(r, m), scanned: lamps.length > 0,
             lamps: lamps.map((l) => ({ id: l.id, label: l.label, unit: l.unit, kind: l.kind, showable: l.showable, result: res[l.id] || null, usable: !!r[l.id] })),
             scan: st.units ? { at: st.units.at, units: st.units.units.map((u) => ({ addr: C.hex2(u.addr), name: u.name, support: u.support })),
-                others: (st.units.others || []).map((u) => ({ addr: C.hex2(u.addr), name: u.name, index: u.index })), fnRead: st.units.fnRead } : null,
+                others: (st.units.others || []).map((u) => ({ addr: C.hex2(u.addr), name: u.name, index: u.index })), fnRead: st.units.fnRead,
+                hold: st.units.hold || null } : null,
             welcome: ['L', 'R'].reduce((o, s) => {
                 const x = w.sides[s], v = welcomeView(s);
                 if (x) o[s] = x.error ? { error: x.error, unit: x.unit } : { unit: x.unit, seqs: v.length, lengthMs: W.lengthMs(v), when: new Date(x.at).toLocaleTimeString() };
@@ -232,7 +237,7 @@ async function core(bg) {
 
     return {
         store: store, link: link, guard: guard, runner: runner, remote: remote, st: st, act: act, state: state,
-        lamps: () => lamps, rig: rig, effectsView: effectsView, welcomeView: welcomeView,
+        lamps: () => lamps, rig: rig, holdFor: holdFor, effectsView: effectsView, welcomeView: welcomeView,
         onChange: (fn) => listeners.push(fn), kick: kick,
     };
 }
@@ -250,10 +255,9 @@ mgu.run({
             const lamps = app.lamps().length ? app.lamps() : C.lampsFor(DEMO_UNITS);
             const r = FX.rigOf(lamps, app.store.resultMap(), track), fx = FX.EFFECTS.find((e) => e.id === app.store.prefs().effect);
             if (!fx || fx.needs(r)) return new Set();
-            const frames = fx.frames(r, { speed: app.store.prefs().speed, rnd: FX.seeded(7) }), round = FX.roundMs(frames);
-            let t = now % round;
-            for (const f of frames) { if (t < f.ms) return new Set(f.on); t -= f.ms; }
-            return new Set();
+            const hold = !!app.holdFor(track ? 'track' : 'park') && !!r['fn.high'];
+            const frames = fx.frames(r, { speed: app.store.prefs().speed, rnd: FX.seeded(7), hold: hold }), round = FX.roundMs(frames);
+            return FX.litAt(frames, now % round, hold);
         }
 
         function view(now) {

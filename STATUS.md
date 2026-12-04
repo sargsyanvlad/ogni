@@ -1,5 +1,41 @@
 # Status
 
+## 0.4.0 (December 2026): strobes on the high beam, a side at a time; the QR code
+
+The owner ran 0.3.0 on the car. What they saw: of all the effects only Strobe worked (the high beam flashed); the QR
+code did not scan, so nothing reached the phone page; the effects were boring. They asked for strobes: the low beam on
+the whole time, three short high beam flashes left, then three right.
+
+- Why only Strobe: it was the one effect on the body controller's high beam (`2E D542 .. 05`), which this car takes.
+  The others picked lamps nobody had tested yet (cornering lights first, then parking lights, indicators, the
+  headlamps' LED channels only once seen lit), and on this car those showed nothing visible from in front.
+- Strobes now: every strobe is the high beam (else the fog lights, else the low beam), each flash timed by the body
+  controller itself (100 ms; Rapid 70 ms), one request a flash (~200 ms). New: **Police** (3 left, 3 right, the default),
+  **Rapid strobe**, **High and fog**, **Police + fog**; Double flash and Wig-wag moved onto the high beam; Heartbeat
+  on the high beam; Count up dropped. Twelve effects.
+- A side of its own: the high beam is one function for both sides. Where the headlamps are FLM01 or FLE units, the
+  scan reads their channels (22 D667 / 22 D631, reads only) and a show holds the other headlamp exactly as read
+  (`31 01 3000` with the values just read, then `31 02 3000`), so the flash shows on one side while the low beam stays
+  on. The way is idrive7-apps' police strobe (MIT). New telegrams in `permitted()`: those two reads and the hold, to
+  0x43 / 0x44 only, 7 or 12 channels, no current over 1500 mA, no PWM over 100 %. Never in track mode. Where the
+  headlamps cannot be held (FLM02 family, or the reads fail), the same effects flash both sides, and the tile says so.
+- The light switch: on low beam for the strobes (the car keeps its low beam on, the flashes come on top), at 0 for
+  the rest.
+- QR code: drawn the way the kit's QR log draws its codes: each module a whole number of screen pixels at the page's
+  scale on the car's screen (1.165 in the full layout), one rect per dark run. Before, a module was a whole number of
+  page pixels, and the scaling left thin light seams between them. A shorter link (16 hex digits) makes a version 3
+  code with bigger modules; the address is printed under it, larger.
+- Log: each show ends with a line of what every unit answered (`fn.high 42 ok; hold 44 6 ok ...`) in the app's log,
+  for Settings > QR log (photos of the codes).
+- Fixed: the Car page showed the units' addresses wrong (`0x28` for `0x40`): the view hands them in as hex already.
+- Bench: `node test/run_all.js`, 35 tests pass (with the ES2017 lint): the hold's telegrams and limits, the scan
+  finding FLM01 headlamps, Police on a fake FLM01 car (the held side as read, the flashes, the release, the end), a
+  refused hold (the show goes on, both sides), track mode never holding, the strobe's timing, the QR on whole screen
+  pixels at three scales. The demo has a switch for headlamps that can hold a side.
+- Not known yet: which headlamps this G05 has (the Car page says; its photo, please); whether holding one side
+  really keeps the other side's flash off it on this car (it is what idrive7-apps does on FLM01; not seen on a G05);
+  whether the QR now scans on the car's screen.
+
 ## 0.3.0 (December 2026): after the first run on the car
 
 The owner ran 0.2.0 on the car. What they saw: the phone page did not open; some headlamp effects did not look
@@ -15,7 +51,7 @@ right; Strobe not seen in the list; they asked for two short flashes left, then 
   and a frame that lit something lasts at least 150 ms after the unit's answer, so a headlamp flash is not stopped the
   moment it starts. Strobe is four flashes and a pause. New: **Double flash**, two short flashes left, two right, on
   the whole headlamps once seen lit, else on the cornering lights (track mode too). Ten effects, four to a row.
-- Bench: `node test/run_all.js` 30 tests pass (with the ES2017 lint): Double flash's frames, the hold after a slow
+- Bench: `node test/run_all.js` 30 tests passed (with the ES2017 lint): Double flash's frames, the hold after a slow
   answer, the Phone page's chain, ogni-net's counting rule against a fake nft. Not run on the car.
 - Not known yet (needs the car's "Last requests" photo during a show): what exactly looked wrong; whether Strobe was
   greyed out (it needs the high beam, fog or low beam not marked "Nothing") or not drawn. A likely cause for headlamp

@@ -63,7 +63,7 @@ class Store {
     units() { return this.load('units.json', null); }
     setUnits(u) { this.save('units.json', u); }
 
-    prefs() { return Object.assign({ effect: 'wigwag', speed: 'normal', seconds: 30, pwm: 60 }, this.load('prefs.json', {})); }
+    prefs() { return Object.assign({ effect: 'police', speed: 'normal', seconds: 30, pwm: 60 }, this.load('prefs.json', {})); }
     setPrefs(p) { this.save('prefs.json', Object.assign(this.prefs(), p)); }
 
     /** marker() -> the run marker or null; marker(m) writes it; marker(null) removes it. */

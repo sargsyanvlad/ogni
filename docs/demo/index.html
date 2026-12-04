@@ -114,7 +114,7 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
 .how div{border-top:3px solid #ffffff26;padding-top:12px}.how div:first-child{border-color:var(--red)}
 .how b{display:block;font:600 17px/1.3 Inter,sans-serif;margin-bottom:6px}.how p{margin:0;color:#c6cfdb;font-size:15px}
 .foot{color:var(--dim);font-size:14px;border-top:1px solid #ffffff14;margin-top:6px}
-.lamp .g,.lamp .c{opacity:0;transition:opacity 70ms}.lamp.on .g,.lamp.on .c{opacity:1}.beam{opacity:0;transition:opacity 90ms}.beam.on{opacity:1}
+.lamp .g,.lamp .c{opacity:0;transition:opacity 70ms}.lamp.on .g,.lamp.on .c,.spot.on .g,.spot.on .c{opacity:1}.beam{opacity:0;transition:opacity 90ms}.beam.on{opacity:1}
 @media(max-width:1100px){.under{grid-template-columns:minmax(0,1fr) 300px}.under .log{grid-column:1 / -1}.show{grid-template-columns:minmax(0,.8fr) minmax(0,1fr)}.show .fxcard{grid-column:1 / -1;order:3}.disc{grid-column:1 / -1}.how{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){.under,.two,.three,.show{grid-template-columns:minmax(0,1fr)}.phone{max-width:340px;margin:0 auto;width:100%}.disc .row{grid-template-columns:1fr}.page{padding:10px}.tabs button{padding:0 12px;font-size:16px}}
 @media(max-width:520px){.fx{grid-template-columns:1fr 1fr}.how{grid-template-columns:1fr}.fxc b{font-size:17px}.go{font-size:24px;min-height:68px}}
@@ -147,6 +147,7 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
     <div class="ctl"><label for="spd">Скорость <output id="spdOut">0 км/ч</output></label><input type="range" id="spd" min="0" max="200" step="5" value="0"></div>
     <div class="tg"><span>Settings → Allow light shows</span><input type="checkbox" id="allow" checked></div>
     <div class="tg"><span>Settings → Track mode (только закрытая трасса)</span><input type="checkbox" id="track"></div>
+    <div class="tg"><span>Фары держат сторону (FLM01 / FLE): «Police» слева и справа по очереди</span><input type="checkbox" id="hold" checked></div>
     <div class="tg"><span>Диагностический канал (TASU) есть</span><input type="checkbox" id="link" checked></div>
   </div>
 
@@ -207,34 +208,44 @@ const TRACK = ['fn.high', 'fn.fog', 'fn.cornerLeft', 'fn.cornerRight'];
 const SPEED = { slow: 1.5, normal: 1, fast: .65 };
 const has = (r, id) => !!r[id], first = (r, ids) => ids.find((id) => has(r, id)) || null;
 const pair = (r, ps) => { const p = ps.find((x) => has(r, x[0]) && has(r, x[1])); return p ? { L: p[0], R: p[1] } : null; };
-const HEAD = [['flm.L.0','flm.R.0'],['fn.cornerLeft','fn.cornerRight'],['fn.parkLeft','fn.parkRight'],['fn.indLeft','fn.indRight']];
 const SIDE = [['fn.indLeft','fn.indRight'],['fn.cornerLeft','fn.cornerRight'],['fn.parkLeft','fn.parkRight'],['flm.L.0','flm.R.0']];
-const SIDE_FLASH = [['flm.L.0','flm.R.0'],['fn.cornerLeft','fn.cornerRight']];
-const FLASH = ['fn.high','fn.fog','fn.low'], FRONT = ['fn.high','fn.low','fn.drl','fn.fog','fn.position'], REAR = ['fn.brake','fn.reverse','fn.rearFog'], BEAT = ['fn.brake','fn.high','fn.fog'];
-const dark = (ms) => ({ on: [], ms });
-const scaled = (fr, sp) => fr.map((f) => ({ on: f.on.filter(Boolean), ms: Math.max(200, Math.round(f.ms * (SPEED[sp] || 1))) }));
+const FLASH = ['fn.high','fn.fog','fn.low'], FRONT = ['fn.high','fn.low','fn.drl','fn.fog','fn.position'], REAR = ['fn.brake','fn.reverse','fn.rearFog'], BEAT = ['fn.high','fn.fog','fn.brake'];
+const FLASH_MS = 100, RAPID_MS = 70;
+const dark = (ms, side) => (side ? { on: [], ms, side } : { on: [], ms });
+const scaled = (fr, sp) => fr.map((f) => { const ms = Math.max(200, Math.round(f.ms * (SPEED[sp] || 1))), o = { on: f.on.filter(Boolean), ms }; if (f.flash) o.flash = Math.min(f.flash, ms); if (f.side) o.side = f.side; return o; });
+/* a strobe flash: the body controller lights it `flash` ms; side: the high beam on that side only, the other headlamp held */
+const flash = (id, side, ms, len) => { const f = { on: [id], ms: ms || 200, flash: len || FLASH_MS }; if (side && id === 'fn.high') f.side = side; return f; };
+const burst = (o, id, side, n, pause) => { for (let i = 0; i < n; i++) o.push(flash(id, side)); o.push(dark(pause, id === 'fn.high' ? (side === 'L' ? 'R' : 'L') : null)); };
+const sidesHow = (h) => (h ? 'high beam, the low beam stays on' : 'both sides at once (these headlamps cannot hold a side)');
 const chans = (r, s) => Object.keys(r).filter((id) => r[id].kind === 'flm' && r[id].addr === (s === 'L' ? 0x43 : 0x44) && r[id].item > 0).sort((a, b) => r[a].item - r[b].item);
 const sweepOrder = (r) => { const l = chans(r, 'L'), rr = chans(r, 'R');
   return (l.length ? l : [first(r, ['fn.cornerLeft']), first(r, ['flm.L.0','fn.indLeft'])].filter(Boolean)).concat([first(r, ['fn.fog','fn.high'])].filter(Boolean),
     rr.length ? rr : [first(r, ['flm.R.0','fn.indRight']), first(r, ['fn.cornerRight'])].filter(Boolean)); };
-const countOrder = (r) => ['fn.position','fn.drl','fn.low','fn.high','fn.fog','fn.hazard','fn.brake','fn.reverse'].filter((id) => has(r, id)).slice(0, 6);
 let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+const needFlash = (r) => first(r, FLASH) ? null : 'needs the high beam, fog or low beam';
+const needHF = (r) => has(r, 'fn.high') && has(r, 'fn.fog') ? null : 'needs the high beam and the fog lights';
 const FX = [
-  ['wigwag','Wig-wag','Left and right in turn', (r) => pair(r, HEAD) ? null : 'needs a left and a right front lamp', (r) => { const p = pair(r, HEAD); return [{ on: [p.L], ms: 400 }, { on: [p.R], ms: 400 }]; }],
-  ['strobe','Strobe','Fast white flashes up front, four and a pause', (r) => first(r, FLASH) ? null : 'needs the high beam, fog or low beam', (r) => { const f = first(r, FLASH), o = []; for (let i = 0; i < 4; i++) o.push({ on: [f], ms: 200 }, dark(200)); o.push(dark(700)); return o; }],
-  ['police','Police','Three flashes left, three right', (r) => pair(r, HEAD) ? null : 'needs a left and a right front lamp', (r) => { const p = pair(r, HEAD), o = []; ['L','R'].forEach((s) => { for (let i = 0; i < 3; i++) o.push({ on: [p[s]], ms: 200 }, dark(200)); o.push(dark(300)); }); return o; }],
-  ['double','Double flash','Two short flashes left, then two right', (r) => pair(r, SIDE_FLASH) ? null : 'needs both headlamps seen lit (Lights) or the cornering lights', (r) => { const p = pair(r, SIDE_FLASH), o = []; ['L','R'].forEach((s) => o.push({ on: [p[s]], ms: 200 }, dark(200), { on: [p[s]], ms: 200 }, dark(500))); return o; }],
-  ['wave','Front to rear','A wave from the headlights to the tail', (r) => first(r, FRONT) && first(r, REAR) ? null : 'needs a front and a rear lamp', (r) => { const sd = pair(r, SIDE), mid = has(r, 'fn.hazard') ? ['fn.hazard'] : sd ? [sd.L, sd.R] : []; const o = [{ on: [first(r, FRONT)], ms: 380 }]; if (mid.length) o.push({ on: mid, ms: 380 }); o.push({ on: [first(r, REAR)], ms: 380 }); if (has(r, 'fn.reverse') && first(r, REAR) !== 'fn.reverse') o.push({ on: ['fn.reverse'], ms: 380 }); o.push(dark(500)); return o; }],
-  ['heartbeat','Heartbeat','Lub-dub, on the brake lights or up front', (r) => first(r, BEAT) ? null : 'needs the brake lights or a front lamp', (r) => { const b = first(r, BEAT); return [{ on: [b], ms: 200 }, dark(200), { on: [b], ms: 300 }, dark(900)]; }],
-  ['sweep','Sweep','A light running across the front and back', (r) => sweepOrder(r).length >= 3 ? null : 'needs three front lamps', (r) => { const o = sweepOrder(r); return o.concat(o.slice(1, -1).reverse()).map((id) => ({ on: [id], ms: 260 })); }],
-  ['sparkle','Sparkle','One lamp at a time, at random', (r) => Object.keys(r).length >= 3 ? null : 'needs three lamps', (r) => { const ids = Object.keys(r), o = []; seed = 7; let last = null; for (let i = 0; i < 24; i++) { let id = ids[Math.floor(rnd() * ids.length) % ids.length]; if (id === last && ids.length > 1) id = ids[(ids.indexOf(id) + 1) % ids.length]; o.push({ on: [id], ms: 250 }, dark(200)); last = id; } return o; }],
-  ['countup','Count up','Lights come on one after another, then all go dark', (r) => countOrder(r).length >= 3 ? null : 'needs three lamps', (r) => { const o = countOrder(r), f = []; for (let i = 1; i <= o.length; i++) f.push({ on: o.slice(0, i), ms: 520 }); f.push(dark(900)); return f; }],
-  ['dance','Indicator dance','Indicators left, right, both', (r) => pair(r, [['fn.indLeft','fn.indRight']]) ? null : 'needs both indicators', (r) => { const b = has(r, 'fn.hazard') ? ['fn.hazard'] : ['fn.indLeft','fn.indRight']; return [{ on: ['fn.indLeft'], ms: 300 }, dark(200), { on: ['fn.indRight'], ms: 300 }, dark(200), { on: b, ms: 300 }, dark(200), { on: b, ms: 300 }, dark(500)]; }],
-].map((e) => ({ id: e[0], name: e[1], blurb: e[2], needs: e[3], build: e[4] }));
-const framesOf = (fx, r) => scaled(fx.build(r), st.speed);
+  ['police','Police', (r, h) => 'Three flashes left, three right: ' + sidesHow(h), needFlash, (r) => { const b = first(r, FLASH), o = []; burst(o, b, 'L', 3, 300); burst(o, b, 'R', 3, 300); return o; }],
+  ['strobe','Strobe', () => 'Four quick white flashes, a pause', needFlash, (r) => { const f = first(r, FLASH), o = []; for (let i = 0; i < 4; i++) o.push(flash(f)); o.push(dark(700)); return o; }],
+  ['rapid','Rapid strobe', () => 'Flash after flash, as fast as the car takes them', needFlash, (r) => [flash(first(r, FLASH), null, 200, RAPID_MS)]],
+  ['double','Double flash', (r, h) => 'Two flashes left, two right: ' + sidesHow(h), needFlash, (r) => { const b = first(r, FLASH), o = []; burst(o, b, 'L', 2, 450); burst(o, b, 'R', 2, 450); return o; }],
+  ['wigwag','Wig-wag', (r, h) => (h ? 'High beam left, then right, in turn' : 'High beam and fog lights in turn (no side of their own)'), (r) => has(r, 'fn.high') || pair(r, SIDE) ? null : 'needs the high beam or a left and a right lamp',
+    (r, h) => (has(r, 'fn.high') && (h || !has(r, 'fn.fog')) ? [flash('fn.high', 'L', 500, 350), flash('fn.high', 'R', 500, 350)] : has(r, 'fn.high') ? [flash('fn.high', null, 400, 300), flash('fn.fog', null, 400, 300)] : (() => { const p = pair(r, SIDE); return [{ on: [p.L], ms: 400 }, { on: [p.R], ms: 400 }]; })())],
+  ['updown','High and fog', () => 'High beam, then the fog lights, quick', needHF, () => [flash('fn.high', null, 250, 150), flash('fn.fog', null, 250, 150)]],
+  ['escort','Police + fog', () => 'Three left, three right, then the fog lights twice', needHF, () => { const o = []; burst(o, 'fn.high', 'L', 3, 250); for (let i = 0; i < 3; i++) o.push(flash('fn.high', 'R')); o.push(dark(250), flash('fn.fog', null, 250, 150), flash('fn.fog', null, 250, 150), dark(400, 'L')); return o; }],
+  ['heartbeat','Heartbeat', () => 'Lub-dub, on the high beam', (r) => first(r, BEAT) ? null : 'needs the high beam, fog or brake lights', (r) => { const b = first(r, BEAT); return [flash(b, null, 250, 120), flash(b, null, 300, 180), dark(900)]; }],
+  ['dance','Indicator dance', () => 'Indicators left, right, both', (r) => pair(r, [['fn.indLeft','fn.indRight']]) ? null : 'needs both indicators', (r) => { const b = has(r, 'fn.hazard') ? ['fn.hazard'] : ['fn.indLeft','fn.indRight']; return [{ on: ['fn.indLeft'], ms: 300 }, dark(200), { on: ['fn.indRight'], ms: 300 }, dark(200), { on: b, ms: 300 }, dark(200), { on: b, ms: 300 }, dark(500)]; }],
+  ['wave','Front to rear', () => 'A wave from the headlights to the tail', (r) => first(r, FRONT) && first(r, REAR) ? null : 'needs a front and a rear lamp', (r) => { const sd = pair(r, SIDE), mid = has(r, 'fn.hazard') ? ['fn.hazard'] : sd ? [sd.L, sd.R] : []; const o = [{ on: [first(r, FRONT)], ms: 380 }]; if (mid.length) o.push({ on: mid, ms: 380 }); o.push({ on: [first(r, REAR)], ms: 380 }); if (has(r, 'fn.reverse') && first(r, REAR) !== 'fn.reverse') o.push({ on: ['fn.reverse'], ms: 380 }); o.push(dark(500)); return o; }],
+  ['sweep','Sweep', () => 'A light running across the front and back', (r) => sweepOrder(r).length >= 3 ? null : 'needs three front lamps', (r) => { const o = sweepOrder(r); return o.concat(o.slice(1, -1).reverse()).map((id) => ({ on: [id], ms: 260 })); }],
+  ['sparkle','Sparkle', () => 'One lamp at a time, at random', (r) => Object.keys(r).length >= 3 ? null : 'needs three lamps', (r) => { const ids = Object.keys(r), o = []; seed = 7; let last = null; for (let i = 0; i < 24; i++) { let id = ids[Math.floor(rnd() * ids.length) % ids.length]; if (id === last && ids.length > 1) id = ids[(ids.indexOf(id) + 1) % ids.length]; o.push({ on: [id], ms: 250 }, dark(200)); last = id; } return o; }],
+].map((e) => ({ id: e[0], name: e[1], blurbFor: e[2], needs: e[3], build: e[4] }));
+/* the headlamps held a side at a time (FLM01 / FLE headlamps; the simulator's switch): parked shows only */
+const holdOn = (m, r) => st.hold && m === 'park' && !!r['fn.high'];
+const litOf = (f, h) => f.on.map((id) => (h && f.side && id === 'fn.high' ? id + '@' + f.side : id));
+const framesOf = (fx, r, h) => scaled(fx.build(r, h), st.speed);
 
 /* sample: what the owner marked after the lamp tests */
-const st = { tab: 0, effect: 'police', speed: 'normal', seconds: 15, pwm: 60, running: null, lit: new Set(), note: 'Ready', kind: 'dim',
+const st = { tab: 0, effect: 'police', speed: 'normal', seconds: 15, pwm: 60, running: null, lit: new Set(), note: 'Ready', kind: 'dim', hold: true,
   gear: 'P', kmh: 0, allow: true, track: false, accepted: false, link: true, stop: false, restUntil: 0, sel: 3, ask: null,
   res: { 'fn.high': 'seen', 'fn.fog': 'seen', 'fn.cornerLeft': 'seen', 'flm.L.0': 'seen', 'flm.R.0': 'seen', 'flm.L.1': 'seen', 'fn.rearFog': 'none' },
   wl: { read: false, speed: 1, peak: 100, mirror: false, out: null }, log: [] };
@@ -274,13 +285,16 @@ async function play() {
   const m = mode(), r = rigOf(m), fx = FX.find((e) => e.id === st.effect);
   const w = whyNot(m) || fx.needs(r);
   if (w) { say('Not started: ' + w, 'warn'); return; }
-  const frames = framesOf(fx, r), ids = [];
+  const h = holdOn(m, r), frames = framesOf(fx, r, h), ids = [];
   frames.forEach((f) => f.on.forEach((id) => { if (ids.indexOf(id) < 0) ids.push(id); }));
   const addrs = []; ids.forEach((id) => { if (addrs.indexOf(BY[id].addr) < 0) addrs.push(BY[id].addr); });
+  const sides = h && frames.some((f) => f.side), SA = { L: 0x43, R: 0x44 }, AS_READ = '00 00 00 00 32 50 00 00 1E 14 00 00 00 00 00 00 00 00 00 00 0C 64 00 00';
+  if (sides) [0x43, 0x44].forEach((a) => { if (addrs.indexOf(a) < 0) addrs.push(a); });
   st.running = 'show'; st.stop = false; st.runMode = m; t0 = performance.now(); st.log = [];
   say(fx.name + ' on' + (m === 'track' ? ' (track mode)' : ''), 'ok'); render();
   addrs.forEach((a) => send(a, '10 03', '50 03 00 32 01 F4'));
-  const start = Date.now(), hold = {}, used = {}; let prev = [], step = 0, end = null;
+  if (sides) [0x43, 0x44].forEach((a) => send(a, '22 D6 67', '62 D6 67 ' + AS_READ));
+  const start = Date.now(), hold = {}, used = {}; let prev = [], step = 0, end = null, held = null;
   while (true) {
     const g = why(m);
     if (st.stop) { end = [fx.name + ': stopped', 'dim']; break; }
@@ -289,11 +303,18 @@ async function play() {
     const f = frames[step % frames.length], want = [], per = {};
     f.on.forEach((id) => { const l = r[id]; if (!l) return; if (l.kind === 'flm') { if (per[l.addr]) return; per[l.addr] = 1; } want.push(l); });
     const wid = want.map((l) => l.id), now = Date.now();
+    if (sides) {
+      // the other side's headlamp held as read (its low beam on), so the high beam flashes on this side only
+      const to = f.side ? (f.side === 'L' ? 'R' : 'L') : wid.indexOf('fn.high') >= 0 ? null : held;
+      if (to !== held) { if (held) send(SA[held], '31 02 30 00', '71 02 30 00'); held = to; if (to) send(SA[to], '31 01 30 00 ' + AS_READ, '71 01 30 00'); }
+    }
     prev.forEach((id) => { const l = r[id]; if (wid.indexOf(id) >= 0 || l.kind === 'fn' || (hold[id] || 0) <= now) return; send(l.addr, offReq(l), '71 02 A5 4B'); hold[id] = 0; });
-    want.forEach((l) => { if (l.kind !== 'fn' && (hold[l.id] || 0) >= now + f.ms + 100) return; send(l.addr, onReq(l, f.ms), onRes(l)); used[l.id] = l; if (l.kind !== 'fn') hold[l.id] = now + Math.max(1, Math.ceil(f.ms / 1000)) * 1000; });
-    st.lit = new Set(wid); paintLamps(); prev = wid; step++;
-    await sleep(f.ms);
+    want.forEach((l) => { if (l.kind !== 'fn' && (hold[l.id] || 0) >= now + f.ms + 100) return; send(l.addr, onReq(l, l.kind === 'fn' && f.flash ? f.flash : f.ms), onRes(l)); used[l.id] = l; if (l.kind !== 'fn') hold[l.id] = now + Math.max(1, Math.ceil(f.ms / 1000)) * 1000; });
+    st.lit = new Set(litOf({ on: wid, side: f.side }, sides)); paintLamps(); prev = wid; step++;
+    if (f.flash && wid.length) { await sleep(f.flash); st.lit = new Set(); paintLamps(); await sleep(f.ms - f.flash); }
+    else await sleep(f.ms);
   }
+  if (held) send(SA[held], '31 02 30 00', '71 02 30 00');
   Object.keys(used).forEach((id) => { const l = used[id]; send(l.addr, offReq(l), l.kind === 'fn' ? '6E D5 42' : '71 02 A5 4B'); });
   addrs.forEach((a) => send(a, '10 01', '50 01 00 32 01 F4'));
   const ran = Date.now() - start;
@@ -320,7 +341,7 @@ function carSVG() {
   const body = [[.2,0],[.8,0],[.93,.025],[.985,.09],[1,.2],[1,.8],[.985,.93],[.93,.985],[.78,1],[.22,1],[.07,.985],[.015,.93],[0,.8],[0,.2],[.015,.09],[.07,.025]];
   let s = '<svg viewBox="-34 -150 268 490" role="img" aria-label="The car from above; its lamps light up as the show plays">';
   [[.24,.03],[.76,.03]].forEach((b, i) => { const x = b[0] * W, y = b[1] * H, d = i ? 1 : -1;
-    s += '<g class="beam"><polygon points="' + (x - 18) + ',' + y + ' ' + (x + 18) + ',' + y + ' ' + (x + 18 + (d > 0 ? 70 : 22)) + ',-140 ' + (x - 18 - (d < 0 ? 70 : 22)) + ',-140" fill="#dfeaff" opacity=".09"/>' +
+    s += '<g class="beam" data-side="' + (i ? 'R' : 'L') + '"><polygon points="' + (x - 18) + ',' + y + ' ' + (x + 18) + ',' + y + ' ' + (x + 18 + (d > 0 ? 70 : 22)) + ',-140 ' + (x - 18 - (d < 0 ? 70 : 22)) + ',-140" fill="#dfeaff" opacity=".09"/>' +
       '<polygon points="' + (x - 18) + ',' + y + ' ' + (x + 18) + ',' + y + ' ' + (x + 34) + ',-110 ' + (x - 34) + ',-110" fill="#dfeaff" opacity=".07"/></g>'; });
   [[.13,.25],[.74,.86]].forEach((p) => [-.035, .965].forEach((fx) => { s += '<rect x="' + fx * W + '" y="' + p[0] * H + '" width="' + .07 * W + '" height="' + (p[1] - p[0]) * H + '" rx="5" fill="#06080c"/>'; }));
   s += poly(body, '#18202d', ' stroke="#2a3546" stroke-width="1.5"');
@@ -335,17 +356,23 @@ function carSVG() {
   LAMPS.forEach((l) => l.spots.forEach((p) => { const k = Math.round(p[0] * 200) + ':' + Math.round(p[1] * 200); if (seen[k]) return; seen[k] = 1;
     const w = Math.max(6, p[2] * W), h = Math.max(5, p[3] * H); s += '<rect x="' + (p[0] * W - w / 2) + '" y="' + (p[1] * H - h / 2) + '" width="' + w + '" height="' + h + '" rx="' + Math.min(w, h) / 2 + '" fill="' + p[4] + '" opacity=".16"/>'; }));
   LAMPS.forEach((l) => { s += '<g class="lamp" data-id="' + l.id + '">'; l.spots.forEach((p) => { const w = Math.max(6, p[2] * W), h = Math.max(5, p[3] * H), x = p[0] * W, y = p[1] * H, r0 = Math.min(w, h) / 2;
+    s += '<g class="spot" data-side="' + (p[0] < .5 ? 'L' : 'R') + '">';
     [15, 10, 5].forEach((g, i) => { s += '<rect class="g" x="' + (x - w / 2 - g) + '" y="' + (y - h / 2 - g) + '" width="' + (w + 2 * g) + '" height="' + (h + 2 * g) + '" rx="' + (r0 + g) + '" fill="' + p[4] + '" fill-opacity="' + [.07, .14, .3][i] + '"/>'; });
-    s += '<rect class="c" x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '" rx="' + r0 + '" fill="#fff" stroke="' + p[4] + '" stroke-width="2"/>'; }); s += '</g>'; });
+    s += '<rect class="c" x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '" rx="' + r0 + '" fill="#fff" stroke="' + p[4] + '" stroke-width="2"/></g>'; }); s += '</g>'; });
   return s + '</svg>';
 }
 let litShown = '';
 function paintLamps(set) {
   const lit = set || st.lit, key = Array.from(lit).sort().join(',');
   if (key === litShown) return; litShown = key;
-  document.querySelectorAll('.lamp').forEach((g) => g.classList.toggle('on', lit.has(g.dataset.id)));
-  const front = Array.from(lit).some((id) => BY[id] && BY[id].zone === 'front');
-  document.querySelectorAll('.beam').forEach((b) => b.classList.toggle('on', front));
+  // 'fn.high@L': that lamp on one side only (the other headlamp held)
+  document.querySelectorAll('.lamp').forEach((g) => { const id = g.dataset.id, all = lit.has(id);
+    g.classList.toggle('on', all);
+    g.querySelectorAll('.spot').forEach((sp) => sp.classList.toggle('on', !all && lit.has(id + '@' + sp.dataset.side))); });
+  const sides = { L: false, R: false };
+  Array.from(lit).forEach((k) => { const id = k.split('@')[0], sd = k.split('@')[1]; if (!BY[id] || BY[id].zone !== 'front') return;
+    if (sd) sides[sd] = true; else BY[id].spots.forEach((p) => { sides[p[0] < .5 ? 'L' : 'R'] = true; }); });
+  document.querySelectorAll('.beam').forEach((b) => b.classList.toggle('on', sides[b.dataset.side]));
 }
 
 /* welcome light: sample curves, the format of the headlamps' records 3009 / 300A */
@@ -375,14 +402,15 @@ function pShow() {
       '<p class="em">Using it on public roads is not acceptable: it confuses and dazzles other road users and breaks traffic rules. Whoever switches it on takes full responsibility for what follows.</p>' +
       '<div class="row"><button class="btn red" data-act="accept">I accept</button><button class="btn" data-act="trackoff">Track mode off</button></div><p style="color:var(--dim);font-size:15px">Asked again at every start of Ogni.</p></div>';
   }
-  h += '<div class="card fxcard"><h3>Effect</h3><div class="fx">' + FX.map((e) => { const w = e.needs(r); return '<button class="fxc' + (e.id === st.effect ? ' on' : '') + (w ? ' off' : '') + '" data-act="pick" data-v="' + e.id + '"><b>' + e.name + '</b><span>' + esc(w || e.blurb) + '</span></button>'; }).join('') + '</div></div>';
+  h += '<div class="card fxcard"><h3>Effect</h3><div class="fx">' + FX.map((e) => { const w = e.needs(r); return '<button class="fxc' + (e.id === st.effect ? ' on' : '') + (w ? ' off' : '') + '" data-act="pick" data-v="' + e.id + '"><b>' + e.name + '</b><span>' + esc(w || e.blurbFor(r, holdOn(m, r))) + '</span></button>'; }).join('') + '</div></div>';
   const w = st.running ? null : whyNot(m);
   h += '<div class="card"><h3>How</h3><div class="lbl">Speed</div>' + seg('speed', [['slow','Slow'],['normal','Normal'],['fast','Fast']]) +
     '<div class="lbl">Length</div>' + seg('seconds', [[15,'15 s'],[30,'30 s'],[60,'60 s']]) +
     (trackOn ? '<div class="trackband"><b>TRACK MODE · closed tracks only</b>High beam, fog and cornering lights only</div>'
       : '<div class="lbl">Headlamp LED brightness</div>' + seg('pwm', [[20,'20%'],[40,'40%'],[60,'60%'],[80,'80%'],[100,'100%']])) +
     '<div class="note ' + (st.running ? st.kind : w ? 'warn' : st.kind) + '">' + esc(st.running ? st.note : w || st.note) + '</div>' +
-    (st.running === 'show' ? '<button class="go stop" data-act="stop">STOP</button>' : '<button class="go" data-act="start"' + (w ? ' disabled' : '') + '>START</button>') + '</div>';
+    (st.running === 'show' ? '<button class="go stop" data-act="stop">STOP</button>' : '<button class="go" data-act="start"' + (w ? ' disabled' : '') + '>START</button>') +
+    '<p style="color:var(--dim);font-size:13px;margin:8px 0 0">Light switch on low beam for the strobes: the low beam stays on. At 0 for the others.</p></div>';
   return h;
 }
 function pLights() {
@@ -512,6 +540,7 @@ document.addEventListener('click', (e) => { const el = e.target.closest('[data-a
 $('gear').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (!b) return; st.gear = b.dataset.g; simUI(); render(); });
 $('spd').addEventListener('input', (e) => { st.kmh = +e.target.value; simUI(); renderLight(); });
 $('allow').addEventListener('change', (e) => { st.allow = e.target.checked; render(); });
+$('hold').addEventListener('change', (e) => { st.hold = e.target.checked; render(); });
 $('link').addEventListener('change', (e) => { st.link = e.target.checked; render(); });
 $('track').addEventListener('change', (e) => { st.track = e.target.checked; st.accepted = false; if (!st.track && st.runMode === 'track') st.stop = true; if (st.track) st.tab = 0; render(); });
 function simUI() { $('gearOut').textContent = st.gear; $('spdOut').textContent = st.kmh + ' км/ч'; document.querySelectorAll('#gear button').forEach((b) => b.classList.toggle('on', b.dataset.g === st.gear)); }
@@ -523,7 +552,8 @@ const t00 = performance.now();
 function tick(now) {
   if (!st.running && st.tab === 0 && !reduce && !(st.track && !st.accepted)) {
     const fx = FX.find((e) => e.id === st.effect), r = rigOf(mode());
-    if (!fx.needs(r)) { const fr = framesOf(fx, r), round = fr.reduce((a, f) => a + f.ms, 0); let t = (now - t00) % round, on = new Set(); for (const f of fr) { if (t < f.ms) { on = new Set(f.on); break; } t -= f.ms; } paintLamps(on); }
+    if (!fx.needs(r)) { const h = holdOn(mode(), r), fr = framesOf(fx, r, h), round = fr.reduce((a, f) => a + f.ms, 0); let t = (now - t00) % round, on = new Set();
+      for (const f of fr) { if (t < f.ms) { on = new Set(t < (f.flash || f.ms) ? litOf(f, h) : []); break; } t -= f.ms; } paintLamps(on); }
     else paintLamps(new Set());
   } else if (!st.running && st.tab === 1) paintLamps(new Set());
   if (st.tab === 2 && st.wl.read) ['L', 'R'].forEach((s) => { const v = view(s), L = len(v), t = (now - t00) % (L + 1500), ph = document.querySelector('.ph[data-side="' + s + '"]'), hl = document.querySelector('.hl[data-side="' + s + '"]');

@@ -6,8 +6,13 @@
  *   fx.needs(rig)                    -> null (it can run on this car) | why not
  *   fx.frames(rig, { speed, rnd })   -> [{ on: [lampId, ...], ms }], played round and round
  *
- * rig: the lamps a show may use (catalog.lampsFor, filtered by the tests: usable()), keyed by id.
- * A frame lists the lamps lit during it; a lamp not listed is dark. Requests cost 100 to 500 ms each on the head
+ *   fx.blurbFor(rig, hold)           -> the line under its name on this car (or fx.blurb)
+ *
+ * rig: the lamps a show may use (catalog.lampsFor, filtered by the tests: usable()), keyed by id. o.hold: the car's
+ * headlamps can be held a side at a time (catalog HOLD).
+ * A frame lists the lamps lit during it; a lamp not listed is dark. frame.flash: a body controller function lit only
+ * that long (the unit switches it off; a strobe). frame.side 'L' / 'R': the high beam shows on that side only (the
+ * runner holds the other headlamp at its own lights, where it can; else both sides flash). Requests cost 100 to 500 ms each on the head
  * unit's transport (about 200 ms most of the time), one at a time, so a frame lights one lamp where it can and no
  * frame is shorter than MIN_MS: a body controller function lights for exactly its frame (the unit times it), a
  * headlamp LED channel from its request to the next frame's stop request. Shorter frames ran late and uneven.
@@ -43,15 +48,16 @@ function pair(rig, pairs) {
     const p = pairs.find((x) => has(rig, x[0]) && has(rig, x[1]));
     return p ? { L: p[0], R: p[1] } : null;
 }
-const HEAD_PAIRS = [['flm.L.0', 'flm.R.0'], ['fn.cornerLeft', 'fn.cornerRight'], ['fn.parkLeft', 'fn.parkRight'], ['fn.indLeft', 'fn.indRight']];
 const SIDE_PAIRS = [['fn.indLeft', 'fn.indRight'], ['fn.cornerLeft', 'fn.cornerRight'], ['fn.parkLeft', 'fn.parkRight'], ['flm.L.0', 'flm.R.0']];
-/* Left and right, one at a time: the whole headlamps (every LED, the high beam's too) once seen lit, else the
- * cornering lights (the only pair track mode has). The high beam itself is one function for both sides. */
-const SIDE_FLASH = [['flm.L.0', 'flm.R.0'], ['fn.cornerLeft', 'fn.cornerRight']];
+/* The strobes' lamp: the high beam (one function for both sides; a side of its own where the headlamps can be held,
+ * see catalog HOLD), else the fog lights, else the low beam. */
 const FLASH = ['fn.high', 'fn.fog', 'fn.low'];
 const FRONT = ['fn.high', 'fn.low', 'fn.drl', 'fn.fog', 'fn.position'];
 const REAR = ['fn.brake', 'rfn.1L.brake', 'fn.reverse', 'fn.rearFog'];
-const BEAT = ['fn.brake', 'fn.high', 'fn.fog'];
+const BEAT = ['fn.high', 'fn.fog', 'fn.brake'];
+/* A strobe flash: the body controller lights the function this long and switches it off by itself (10 ms steps). */
+const FLASH_MS = 100;
+const RAPID_MS = 70;
 
 /** The headlamps' LED channels the rig has, side by side, outer to inner on the left and inner to outer on the right. */
 function channels(rig, side) {
@@ -59,50 +65,118 @@ function channels(rig, side) {
         .sort((a, b) => rig[a].item - rig[b].item);
 }
 
+/** Frames at a speed; a frame keeps its flash (never longer than the frame) and its side. */
 function scaled(frames, speed) {
     const k = SPEED[speed] || 1;
-    return frames.map((f) => ({ on: f.on.filter(Boolean), ms: Math.max(MIN_MS, Math.round(f.ms * k)) }));
+    return frames.map((f) => {
+        const ms = Math.max(MIN_MS, Math.round(f.ms * k)), out = { on: f.on.filter(Boolean), ms: ms };
+        if (f.flash) out.flash = Math.min(f.flash, ms);
+        if (f.side) out.side = f.side;
+        return out;
+    });
 }
-const dark = (ms) => ({ on: [], ms: ms });
+const dark = (ms, side) => (side ? { on: [], ms: ms, side: side } : { on: [], ms: ms });
+/**
+ * One flash of lamp id: lit `flash` ms (FLASH_MS) of a frame of ms. side 'L' / 'R': the high beam on that side only,
+ * where the car's headlamps can be held (the runner holds the other one); elsewhere both sides.
+ */
+const flash = (id, side, ms, len) => {
+    const f = { on: [id], ms: ms || 200, flash: len || FLASH_MS };
+    if (side && id === 'fn.high') f.side = side;
+    return f;
+};
+const other = (s) => (s === 'L' ? 'R' : 'L');
+/** A burst of n flashes on one side, then a pause in which the other side is got ready (its hold set). */
+function burst(out, id, side, n, pause) {
+    for (let i = 0; i < n; i++) out.push(flash(id, side));
+    out.push(dark(pause, id === 'fn.high' ? other(side) : null));
+}
+const SIDES_HOW = (hold) => (hold ? 'high beam, the low beam stays on' : 'both sides at once on this car (its headlamps cannot hold a side)');
 
 const EFFECTS = [
     {
-        id: 'wigwag', name: 'Wig-wag', blurb: 'Left and right in turn',
-        needs: (rig) => (pair(rig, HEAD_PAIRS) ? null : 'needs a left and a right front lamp'),
+        id: 'police', name: 'Police', blurb: 'Three flashes left, three right',
+        blurbFor: (rig, hold) => 'Three flashes left, three right: ' + SIDES_HOW(hold),
+        needs: (rig) => (first(rig, FLASH) ? null : 'needs the high beam, fog or low beam'),
         frames: (rig, o) => {
-            const p = pair(rig, HEAD_PAIRS);
-            return scaled([{ on: [p.L], ms: 400 }, { on: [p.R], ms: 400 }], o.speed);
+            const b = first(rig, FLASH), out = [];
+            burst(out, b, 'L', 3, 300);
+            burst(out, b, 'R', 3, 300);
+            return scaled(out, o.speed);
         },
     },
     {
-        id: 'strobe', name: 'Strobe', blurb: 'Fast white flashes up front, four and a pause',
+        id: 'strobe', name: 'Strobe', blurb: 'Four quick white flashes, a pause',
         needs: (rig) => (first(rig, FLASH) ? null : 'needs the high beam, fog or low beam'),
         frames: (rig, o) => {
             const f = first(rig, FLASH), out = [];
-            for (let i = 0; i < 4; i++) out.push({ on: [f], ms: 200 }, dark(200));
+            for (let i = 0; i < 4; i++) out.push(flash(f));
             out.push(dark(700));
             return scaled(out, o.speed);
         },
     },
     {
-        id: 'police', name: 'Police', blurb: 'Three flashes left, three right',
-        needs: (rig) => (pair(rig, HEAD_PAIRS) ? null : 'needs a left and a right front lamp'),
+        id: 'rapid', name: 'Rapid strobe', blurb: 'Flash after flash, as fast as the car takes them',
+        needs: (rig) => (first(rig, FLASH) ? null : 'needs the high beam, fog or low beam'),
+        frames: (rig, o) => scaled([flash(first(rig, FLASH), null, 200, RAPID_MS)], o.speed),
+    },
+    {
+        id: 'double', name: 'Double flash', blurb: 'Two short flashes left, then two right',
+        blurbFor: (rig, hold) => 'Two flashes left, two right: ' + SIDES_HOW(hold),
+        needs: (rig) => (first(rig, FLASH) ? null : 'needs the high beam, fog or low beam'),
         frames: (rig, o) => {
-            const p = pair(rig, HEAD_PAIRS), out = [];
-            ['L', 'R'].forEach((s) => {
-                for (let i = 0; i < 3; i++) out.push({ on: [p[s]], ms: 200 }, dark(200));
-                out.push(dark(300));
-            });
+            const b = first(rig, FLASH), out = [];
+            burst(out, b, 'L', 2, 450);
+            burst(out, b, 'R', 2, 450);
             return scaled(out, o.speed);
         },
     },
     {
-        id: 'double', name: 'Double flash', blurb: 'Two short flashes left, then two right',
-        needs: (rig) => (pair(rig, SIDE_FLASH) ? null : 'needs both headlamps seen lit (Lights) or the cornering lights'),
+        id: 'wigwag', name: 'Wig-wag', blurb: 'Left and right in turn',
+        blurbFor: (rig, hold) => (hold && has(rig, 'fn.high') ? 'High beam left, then right, in turn'
+            : has(rig, 'fn.high') && has(rig, 'fn.fog') ? 'High beam and fog lights in turn (this car: no side of its own)' : 'Left and right in turn'),
+        needs: (rig) => (has(rig, 'fn.high') || pair(rig, SIDE_PAIRS) ? null : 'needs the high beam or a left and a right lamp'),
         frames: (rig, o) => {
-            const p = pair(rig, SIDE_FLASH), out = [];
-            ['L', 'R'].forEach((s) => out.push({ on: [p[s]], ms: 200 }, dark(200), { on: [p[s]], ms: 200 }, dark(500)));
+            if (has(rig, 'fn.high') && (o.hold || !has(rig, 'fn.fog'))) {
+                return scaled([flash('fn.high', 'L', 500, 350), flash('fn.high', 'R', 500, 350)], o.speed);
+            }
+            if (has(rig, 'fn.high')) return scaled([flash('fn.high', null, 400, 300), flash('fn.fog', null, 400, 300)], o.speed);
+            const p = pair(rig, SIDE_PAIRS);
+            return scaled([{ on: [p.L], ms: 400 }, { on: [p.R], ms: 400 }], o.speed);
+        },
+    },
+    {
+        id: 'updown', name: 'High and fog', blurb: 'High beam, then the fog lights, quick',
+        needs: (rig) => (has(rig, 'fn.high') && has(rig, 'fn.fog') ? null : 'needs the high beam and the fog lights'),
+        frames: (rig, o) => scaled([flash('fn.high', null, 250, 150), flash('fn.fog', null, 250, 150)], o.speed),
+    },
+    {
+        id: 'escort', name: 'Police + fog', blurb: 'Three left, three right, then the fog lights twice',
+        needs: (rig) => (has(rig, 'fn.high') && has(rig, 'fn.fog') ? null : 'needs the high beam and the fog lights'),
+        frames: (rig, o) => {
+            const out = [];
+            burst(out, 'fn.high', 'L', 3, 250);
+            for (let i = 0; i < 3; i++) out.push(flash('fn.high', 'R'));
+            out.push(dark(250));
+            out.push(flash('fn.fog', null, 250, 150), flash('fn.fog', null, 250, 150), dark(400, 'L'));
             return scaled(out, o.speed);
+        },
+    },
+    {
+        id: 'heartbeat', name: 'Heartbeat', blurb: 'Lub-dub, on the high beam',
+        needs: (rig) => (first(rig, BEAT) ? null : 'needs the high beam, fog or brake lights'),
+        frames: (rig, o) => {
+            const b = first(rig, BEAT);
+            return scaled([flash(b, null, 250, 120), flash(b, null, 300, 180), dark(900)], o.speed);
+        },
+    },
+    {
+        id: 'dance', name: 'Indicator dance', blurb: 'Indicators left, right, both',
+        needs: (rig) => (pair(rig, [['fn.indLeft', 'fn.indRight']]) ? null : 'needs both indicators'),
+        frames: (rig, o) => {
+            const both = has(rig, 'fn.hazard') ? ['fn.hazard'] : ['fn.indLeft', 'fn.indRight'];
+            return scaled([{ on: ['fn.indLeft'], ms: 300 }, dark(200), { on: ['fn.indRight'], ms: 300 }, dark(200),
+                { on: both, ms: 300 }, dark(200), { on: both, ms: 300 }, dark(500)], o.speed);
         },
     },
     {
@@ -117,14 +191,6 @@ const EFFECTS = [
             if (has(rig, 'fn.reverse') && first(rig, REAR) !== 'fn.reverse') out.push({ on: ['fn.reverse'], ms: 380 });
             out.push(dark(500));
             return scaled(out, o.speed);
-        },
-    },
-    {
-        id: 'heartbeat', name: 'Heartbeat', blurb: 'Lub-dub, on the brake lights or up front',
-        needs: (rig) => (first(rig, BEAT) ? null : 'needs the brake lights or a front lamp'),
-        frames: (rig, o) => {
-            const b = first(rig, BEAT);
-            return scaled([{ on: [b], ms: 200 }, dark(200), { on: [b], ms: 300 }, dark(900)], o.speed);
         },
     },
     {
@@ -150,25 +216,6 @@ const EFFECTS = [
             return scaled(out, o.speed);
         },
     },
-    {
-        id: 'countup', name: 'Count up', blurb: 'Lights come on one after another, then all go dark',
-        needs: (rig) => (countOrder(rig).length >= 3 ? null : 'needs three lamps'),
-        frames: (rig, o) => {
-            const order = countOrder(rig), out = [];
-            for (let i = 1; i <= order.length; i++) out.push({ on: order.slice(0, i), ms: 520 });
-            out.push(dark(900));
-            return scaled(out, o.speed);
-        },
-    },
-    {
-        id: 'dance', name: 'Indicator dance', blurb: 'Indicators left, right, both',
-        needs: (rig) => (pair(rig, [['fn.indLeft', 'fn.indRight']]) ? null : 'needs both indicators'),
-        frames: (rig, o) => {
-            const both = has(rig, 'fn.hazard') ? ['fn.hazard'] : ['fn.indLeft', 'fn.indRight'];
-            return scaled([{ on: ['fn.indLeft'], ms: 300 }, dark(200), { on: ['fn.indRight'], ms: 300 }, dark(200),
-                { on: both, ms: 300 }, dark(200), { on: both, ms: 300 }, dark(500)], o.speed);
-        },
-    },
 ];
 
 /** Left to right across the front: the left headlamp's channels or its whole, the middle lamps, then the right. */
@@ -179,8 +226,22 @@ function sweepOrder(rig) {
     const r = right.length ? right : [first(rig, ['flm.R.0', 'fn.indRight']), first(rig, ['fn.cornerRight'])].filter(Boolean);
     return l.concat(m, r);
 }
-function countOrder(rig) {
-    return ['fn.position', 'fn.drl', 'fn.low', 'fn.high', 'fn.fog', 'fn.hazard', 'fn.brake', 'fn.reverse'].filter((id) => has(rig, id)).slice(0, 6);
+
+/**
+ * What a frame lights, as the car picture shows it: lamp ids, the high beam of a side frame as 'fn.high@L' / '@R'
+ * where the headlamps hold the other side (hold), else both.
+ */
+function litOf(f, hold) {
+    return f.on.map((id) => (hold && f.side && id === 'fn.high' ? id + '@' + f.side : id));
+}
+/** What is lit at t ms into a round of frames (a flash only for its flash). */
+function litAt(frames, t, hold) {
+    let left = t;
+    for (const f of frames) {
+        if (left < f.ms) return new Set(left < (f.flash || f.ms) ? litOf(f, hold) : []);
+        left -= f.ms;
+    }
+    return new Set();
 }
 
 /** A seeded random source (tests and the preview): the same show for the same seed. */
@@ -192,4 +253,4 @@ function seeded(seed) {
 /** The total length of one round of frames, ms. */
 const roundMs = (frames) => frames.reduce((a, f) => a + f.ms, 0);
 
-module.exports = { EFFECTS, SPEED, MIN_MS, SIDE_FLASH, usable, rigOf, pair, first, channels, sweepOrder, countOrder, seeded, roundMs };
+module.exports = { EFFECTS, SPEED, MIN_MS, FLASH_MS, RAPID_MS, usable, rigOf, pair, first, channels, sweepOrder, litOf, litAt, seeded, roundMs };

@@ -21,11 +21,14 @@ const { Canvas } = require(path.join(js, 'kit', 'canvas.js'));
 const themes = require(path.join(js, 'kit', 'themes.js'));
 fs.mkdirSync(out, { recursive: true });
 
-const units = [C.unitFor(0x40, '0F2680'), C.unitFor(0x43, '0F26C8'), C.unitFor(0x44, '0F26D8')];
+// a G05 whose headlamps are FLM01 (held a side at a time: the strobes' sides), the body controller driven
+const units = [C.unitFor(0x40, '0F2680')];
+const others = [{ addr: '43', index: '0F2200', name: 'FLM01_L' }, { addr: '44', index: '0F2210', name: 'FLM01_R' }];
+const HOLD = { kind: 'flm01', name: 'FLM01', n: 12 };
 const lamps = C.lampsFor(units);
-const results = { 'flm.L.0': 'seen', 'flm.R.0': 'seen', 'fn.high': 'seen', 'fn.fog': 'seen', 'fn.cornerLeft': 'seen', 'fn.brake': 'none', 'flm.L.3': 'seen' };
+const results = { 'fn.high': 'seen', 'fn.fog': 'seen', 'fn.cornerLeft': 'none', 'fn.cornerRight': 'none', 'fn.brake': 'seen' };
 const rig = FX.rigOf(lamps, results);
-const effects = FX.EFFECTS.map((e) => ({ id: e.id, name: e.name, blurb: e.blurb, why: e.needs(rig) }));
+const effects = FX.EFFECTS.map((e) => ({ id: e.id, name: e.name, blurb: e.blurbFor ? e.blurbFor(rig, true) : e.blurb, why: e.needs(rig) }));
 const seqs = [
     { id: 1, pairs: [[10, 0], [40, 100], [60, 100], [30, 20]] },
     { id: 2, pairs: [[25, 0], [20, 60], [20, 0], [20, 60], [40, 100]] },
@@ -41,14 +44,15 @@ function base(page) {
         lit: [], prefs: { effect: 'police', speed: 'normal', seconds: 30, pwm: 60 }, ask: null, effects,
         lamps, lampList: lamps.map((l) => ({ id: l.id, label: l.label, unit: l.unit, kind: l.kind, showable: l.showable, support: l.support, result: results[l.id] || null })),
         selLamp: 3, scanning: false, testWhy: null, track: { on: false, accepted: false, active: false, lamps: [] }, litShow: new Set(), guardSnap: { speed: 0, stage: 'P', selection: 'P' },
-        scan: { at: Date.now(), units, others: [], fnRead: null },
+        scan: { at: Date.now(), units: units.map((u) => ({ addr: C.hex2(u.addr), name: u.name, support: u.support })), others, fnRead: null, hold: HOLD },
         trace: [
-            { addr: 0x43, req: '10 03', res: '50 03 00 32 01 F4', ms: 210 }, { addr: 0x44, req: '10 03', res: '50 03 00 32 01 F4', ms: 190 },
-            { addr: 0x43, req: '31 01 A5 4B 00 3C 01', res: '71 01 A5 4B', ms: 230 }, { addr: 0x40, req: '2E D5 42 00 05 00 0D', res: '6E D5 42', ms: 180 },
-            { addr: 0x40, req: '2E D5 42 00 0C 00 0D', res: 'NRC 22 (conditions not correct)', ms: 170 },
+            { addr: 0x40, req: '10 03', res: '50 03 00 32 01 F4', ms: 180 }, { addr: 0x43, req: '10 03', res: '50 03 00 32 01 F4', ms: 210 },
+            { addr: 0x44, req: '10 03', res: '50 03 00 32 01 F4', ms: 190 }, { addr: 0x43, req: '22 D6 67', res: '62 D6 67 00 00 00 00 32 50 ...', ms: 220 },
+            { addr: 0x44, req: '31 01 30 00 00 00 00 00 32 50 ...', res: '71 01 30 00', ms: 230 }, { addr: 0x40, req: '2E D5 42 00 05 00 0A', res: '6E D5 42', ms: 180 },
+            { addr: 0x40, req: '2E D5 42 00 05 00 0A', res: '6E D5 42', ms: 170 },
         ],
         welcome: { sides: {}, view: {}, reading: false, speed: 1, peak: 100, mirror: false, note: null, noteKind: 'dim' },
-        remote: { url: 'http://172.16.222.97:18930/?t=3ad1e525ddbc4138d5a3cad2c765c5a1', listening: true, error: null,
+        remote: { url: 'http://172.16.222.97:18930/?t=3ad1e525ddbc4138', listening: true, error: null,
             helper: { ready: true, running: true, error: null, version: '0.1.1', packets: 214 }, wifi: '172.16.222.97', uplink: null, phones: 1,
             seen: { n: 37, at: 1000 - 2000, last: 'answered' } },
     };
@@ -64,9 +68,9 @@ function shot(name, v, now) {
 }
 
 let v = base(0);
-v.running = 'show'; v.note = 'Police on'; v.noteKind = 'ok'; v.litShow = new Set(['flm.L.0', 'fn.cornerLeft']);
+v.running = 'show'; v.note = 'Police on'; v.noteKind = 'ok'; v.litShow = new Set(['fn.high@L']);
 shot('1-show-running', v);
-v = base(0); v.litShow = new Set(['fn.high', 'fn.fog']);
+v = base(0); v.litShow = new Set(['fn.high', 'fn.fog']); v.prefs.effect = 'updown';
 shot('2-show-ready', v);
 v = base(1); v.ask = { id: lamps[3].id, label: lamps[3].label }; v.note = 'What did you see? ' + lamps[3].label; v.noteKind = 'ok'; v.litShow = new Set([lamps[3].id]);
 shot('3-lights-ask', v);
@@ -86,7 +90,7 @@ shot('7-track-ask', v);
 v = base(0); v.track = { on: true, accepted: true, active: true, lamps: ['High beam', 'Front fog lights', 'Cornering light left', 'Cornering light right'] };
 v.running = 'show'; v.note = 'Strobe on (track mode)'; v.noteKind = 'ok'; v.prefs.effect = 'strobe';
 const trackRig = FX.rigOf(lamps, results, true);
-v.effects = FX.EFFECTS.map((e) => ({ id: e.id, name: e.name, blurb: e.blurb, why: e.needs(trackRig) }));
-v.litShow = new Set(['fn.high', 'fn.cornerLeft']);
+v.effects = FX.EFFECTS.map((e) => ({ id: e.id, name: e.name, blurb: e.blurbFor ? e.blurbFor(trackRig, false) : e.blurb, why: e.needs(trackRig) }));
+v.litShow = new Set(['fn.high']);
 shot('8-track-running', v);
 shot('6-car', base(4));

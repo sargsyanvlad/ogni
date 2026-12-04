@@ -82,8 +82,10 @@ test('scan, test, show, stop, welcome read and export, end to end through the ap
             await app.act('mark', { id, r: 'seen' });
             await until(() => app.state().why === null, 15000, 'the rest after the test');
         }
-        assert.strictEqual(app.state().effects.find((e) => e.id === 'wigwag').why, null);
-        assert.strictEqual((await app.act('start', { effect: 'wigwag', seconds: 15, speed: 'fast' })).ok, true);
+        // the headlamps' LED channels in a show (Sweep runs across them; FLM02X here: no side holds)
+        assert.strictEqual(app.state().scan.hold, null);
+        assert.strictEqual(app.state().effects.find((e) => e.id === 'sweep').why, null);
+        assert.strictEqual((await app.act('start', { effect: 'sweep', seconds: 15, speed: 'fast' })).ok, true);
         await until(() => app.state().running === 'show', 2000, 'the show');
         await until(() => car.filter((q) => q[1] === 0x31 && q[2] === 0x01).length >= 4, 6000, 'four lamp requests');
         await app.act('stop', {});

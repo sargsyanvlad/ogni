@@ -45,7 +45,7 @@ test('remote: the token is needed for everything but the head unit\'s own health
         // ten wrong tokens in a minute: then even the right one waits
         for (let i = 0; i < 11; i++) await req(port, 'GET', '/api/state?t=wrong' + i);
         assert.strictEqual((await req(port, 'GET', '/api/state?t=' + t)).code, 429);
-        assert.ok(/^http:\/\/[\d.]+:\d+\/\?t=[0-9a-f]{32}$/.test(r.url()), r.url());
+        assert.ok(/^http:\/\/[\d.]+:\d+\/\?t=[0-9a-f]{16}$/.test(r.url()), r.url());
         assert.ok(/ogni-net/.test(r.helper.error || ''), 'no helper on the bench: ' + JSON.stringify(r.helper));
     } finally { r.stop(); }
 });

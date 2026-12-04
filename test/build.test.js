@@ -43,6 +43,25 @@ function get(port, p) {
     });
 }
 
+test('the Phone page\'s QR code: every module whole screen pixels at the car\'s scale, one rect per dark run, black on white', () => {
+    const UI = require(path.join(stage, 'source/javascript/ui.js'));
+    const qr = require(path.join(stage, 'source/javascript/kit/qr.js'));
+    const url = 'http://172.16.222.97:18930/?t=0123456789abcdef';
+    const q = qr.encode(Buffer.from(url), { ecl: 'L' });
+    assert.strictEqual(q.version, 3, 'a short address: version 3, 29 modules');
+    [1, 1.165, 1.228].forEach((sc) => {
+        const rects = [], cv = { textScale: sc, fillRect: (x, y, w, h, c) => rects.push([x, y, w, h, c]) };
+        const side = UI.drawQr(cv, q, 284, 78, 352);
+        const whole = (v) => Math.abs(v * sc - Math.round(v * sc)) < 1e-6;
+        rects.forEach((r) => assert.ok(whole(r[0]) && whole(r[1]) && whole(r[0] + r[2]) && whole(r[1] + r[3]), sc + ': ' + r.join(',')));
+        assert.strictEqual(rects[0][4], '#ffffff');
+        assert.ok(rects.slice(1).every((r) => r[4] === '#000000'));
+        const dev = rects[0][2] * sc / (q.size + 8);
+        assert.ok(Number.isInteger(Math.round(dev * 1e6) / 1e6) && dev >= 8, sc + ': ' + dev + ' screen px a module');
+        assert.ok(side <= 352 && rects.length < q.size * q.size / 2, 'merged runs: ' + rects.length);
+    });
+});
+
 test('the built app runs in the stub head unit: draws every page, stays locked without P, and serves the phone page', async () => {
     const { headUnit } = require(path.join(tmp, 'kit/tools/hu-stub.js'));
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogni-data-'));
