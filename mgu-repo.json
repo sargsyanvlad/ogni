@@ -5,7 +5,7 @@
       "id": "ogni",
       "kind": "app",
       "title": "Ogni",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "path": "apps/ogni",
       "icon": "icon.png",
       "mguHmi": ["ID7"],
