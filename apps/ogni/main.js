@@ -11,6 +11,7 @@
  * anything, through the Runner (runner.js) and its Guard (guard.js). The phone page and the BMW screen call the
  * same act(): the phone is a second set of buttons with the same checks.
  */
+const path = require('path');
 const mgu = require('./kit/mgu');
 const { Diag } = require('./kit/diag');
 const C = require('./catalog');
@@ -23,6 +24,7 @@ const { Store } = require('./store');
 const { scan } = require('./scan');
 const { Remote } = require('./remote');
 const UI = require('./ui');
+const { qrPhoneSheet } = require('./qrphone');
 
 const SPEEDS = ['slow', 'normal', 'fast'], SECONDS = [15, 30, 60], PWMS = [20, 40, 60, 80, 100];
 const WSPEEDS = [0.5, 0.75, 1, 1.5, 2], WPEAKS = [50, 75, 100];
@@ -321,6 +323,12 @@ mgu.run({
         });
         ui.onClick('BTN_PAGE', () => { page = (page + 1) % UI.PAGES.length; kick(); });
         ctx.onTab((i) => { page = i; kick(); });
+        // Settings > QR log for phone (qrphone.js): the log as text codes a phone's camera reads (the kit's QR log, binary,
+        // needs a photo and a decoder); where the kit draws the settings (the GPU renderer)
+        if (ctx.settingsRow) {
+            ctx.settingsRow({ label: 'QR log for phone', value: 'The log as codes a phone camera reads and copies',
+                open: () => qrPhoneSheet({ file: path.join(ctx.dataDir, ctx.spec.id + '.log'), app: ctx.spec.id, version: ctx.spec.version }) });
+        }
 
         async function render() {
             drawPending = false;

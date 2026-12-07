@@ -47,7 +47,7 @@ to the light units. Everything there is simulated: no car is connected. The page
 | **Welcome** | Reads the headlamps' welcome light (two plain reads per headlamp), keeps every read, draws its curves and plays it. Change its speed and brightness, mirror left to right, then **Export** the two coding records as text for BimmerCode's expert mode or E-Sys. |
 | **Phone** | A QR code (and its address to type): the phone on the car's Wi-Fi gets every button of the screen, with the same checks. Below, each link from the phone to Ogni: the server, the phone port tool, the car's Wi-Fi address, what reached the port, the requests Ogni saw. |
 | **Car** | The checks (allowed, P, speed 0, diagnostic link, no Stop all), the light units found (and whether the headlamps can hold a side), the last requests and replies. |
-| **Settings** (bar button) | **Allow light shows** (off until you switch it on) and **Track mode** (off at every start; see below), colour theme, layout, renderer. |
+| **Settings** (bar button) | **Allow light shows** (off until you switch it on) and **Track mode** (off at every start; see below), colour theme, layout, renderer. **QR log for phone**: the app's log as codes a phone's camera reads; copy each page's text into an issue or a chat, and `node tools/qrlog_decode.js` turns it back into the log (the kit's own **QR log** is for photos). |
 
 ## Track mode (closed tracks only)
 

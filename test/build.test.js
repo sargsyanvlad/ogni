@@ -19,7 +19,7 @@ test('build.py builds the app from a copy of the repository (bench stub SDK)', (
     assert.ok(out.indexOf('ogni ' + APPJSON.version + ':') >= 0, out);
     stage = path.join(tmp, 'dist', 'ogni');
     const js = fs.readdirSync(path.join(stage, 'source/javascript'));
-    ['app.js', 'catalog.js', 'effects.js', 'guard.js', 'page.js', 'remote.js', 'runner.js', 'scan.js', 'store.js', 'uds.js', 'ui.js', 'welcome.js', 'kit']
+    ['app.js', 'catalog.js', 'effects.js', 'guard.js', 'page.js', 'qrphone.js', 'remote.js', 'runner.js', 'scan.js', 'store.js', 'uds.js', 'ui.js', 'welcome.js', 'kit']
         .forEach((f) => assert.ok(js.indexOf(f) >= 0, 'missing ' + f));
 });
 
@@ -60,6 +60,29 @@ test('the Phone page\'s QR code: every module whole screen pixels at the car\'s 
         assert.ok(Number.isInteger(Math.round(dev * 1e6) / 1e6) && dev >= 8, sc + ': ' + dev + ' screen px a module');
         assert.ok(side <= 352 && rects.length < q.size * q.size / 2, 'merged runs: ' + rects.length);
     });
+});
+
+test('Settings > QR log for phone in the built app: the kit\'s dictionary is there, the sheet draws a code, its text reads back', () => {
+    const QP = require(path.join(stage, 'source/javascript/qrphone.js'));
+    assert.ok(fs.existsSync(path.join(stage, 'source/javascript/kit/qrlog-dict-1.txt')) && QP.dictionary(), 'the dictionary in the built app');
+    const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ogni-qrl-')), 'ogni.log');
+    fs.writeFileSync(log, '2026-12-04T18:41:00.000Z INFO starting ogni ' + APPJSON.version + '\n2026-12-04T18:41:03.000Z WARN text BTN_GO: INVALID_MODELID\n');
+    const sh = QP.qrPhoneSheet({ file: log, app: 'ogni', version: APPJSON.version });
+    const fills = [], texts = [];
+    const cv = new Proxy({ textScale: 1.165, extra: 0 }, { get: (o, k) => (k in o ? o[k] : (k === 'fillRect' ? (x, y, w, h, c) => fills.push(c)
+        : k === 'text' ? (s) => texts.push(s) : () => cv)) });
+    const theme = new Proxy({}, { get: () => '#808080' });
+    const targets = sh.draw(cv, theme);
+    assert.strictEqual(sh.title, 'QR log for phone');
+    assert.ok(fills[0] === '#ffffff' && fills.length > 50 && fills.slice(1).every((c) => c === '#000000'), 'the code, black on white');
+    assert.ok(texts.indexOf('Page 1 of 1') >= 0 && texts.indexOf('Size: Medium') >= 0, texts.join(' | '));
+    assert.strictEqual(targets.length, 5);
+    const pages = sh.contents();
+    assert.ok(/^OGNILOG1 d1 ogni \S+ 1\/1\n[A-Za-z0-9+/=]+$/.test(pages[0]), pages[0]);
+    assert.strictEqual(QP.decode(pages[0], QP.dictionary()).text, '-- 2026-12-04 (UTC)\n18:41:00 starting ogni ' + APPJSON.version + '\n18:41:03 WARN text BTN_GO: INVALID_MODELID');
+    assert.strictEqual(sh.press(), null, 'Next on the only page');
+    sh.move(1); assert.strictEqual(sh.press(), null); assert.ok(sh.draw(cv, theme) && texts.indexOf('Size: Small') >= 0, 'the size moves on');
+    sh.move(1); sh.move(1); assert.strictEqual(sh.press(), 'close', 'Back');
 });
 
 test('the built app runs in the stub head unit: draws every page, stays locked without P, and serves the phone page', async () => {
