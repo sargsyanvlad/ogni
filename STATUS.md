@@ -1,5 +1,25 @@
 # Status
 
+## 0.4.1 (December 2026): a QR log a phone's camera reads
+
+The owner opened Settings > QR log on the car (0.4.0): its codes did not scan with the phone. They are the kit's: raw
+deflate in the code, which a phone's camera does not show at all (only a photo and a decoder read them; a photo of
+page 1 read on the bench, 57 lines: the app starts in 3.4 s, safe boot ok, track mode switched on, no crash; two
+button labels did not update at start, `INVALID_MODELID`).
+
+- New: Settings > **QR log for phone** (`apps/ogni/qrphone.js`): the same lines, compressed the same way (the kit's
+  dictionary), as Base64 text. The camera shows the code's text and can copy it; paste every page into the chat or an
+  issue, and `node tools/qrlog_decode.js` gives the log back (any order, wrapped lines, words around them). Base64
+  takes about a third more room than the kit's binary: up to 10 pages where the kit shows 8. Header `OGNILOG1 d1
+  ogni <version> <page>/<pages>`; each page reads alone; page 1 has the newest lines.
+- The kit stays unchanged (its QR log remains, for photos): the owner chose a row of Ogni's own over changing the kit.
+- Bench: `node test/run_all.js`, 42 tests pass with the ES2017 lint (7 new: every code ASCII text that fits its code,
+  each page alone, the whole log back from a shuffled, wrapped paste, missing and cut pages named, the decoder tool,
+  the built app's sheet draws its code and its text reads back). Codes rendered from page 1's log in all three sizes
+  read back exactly with a QR reader (OpenCV) on the bench.
+- Not known yet: whether the phone's camera takes these codes off the car's screen (the point of it), and how many
+  pages the real log needs. The kit's stub head unit has no settings rows, so the row itself is seen only on the car.
+
 ## 0.4.0 (December 2026): strobes on the high beam, a side at a time; the QR code
 
 The owner ran 0.3.0 on the car. What they saw: of all the effects only Strobe worked (the high beam flashed); the QR
