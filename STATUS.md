@@ -1,5 +1,10 @@
 # Status
 
+## 0.4.2 (December 2026): the same app under a new version
+
+No change to the app or to ogni-net: 0.4.1's code under a higher version, so that mgu Store takes the build from
+`main` as an update and installs it in place of the package it installed before (the owner asked, 2026-12-07).
+
 ## 0.4.1 (December 2026): a QR log a phone's camera reads
 
 The owner opened Settings > QR log on the car (0.4.0): its codes did not scan with the phone. They are the kit's: raw
