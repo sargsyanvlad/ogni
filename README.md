@@ -17,7 +17,8 @@ affiliated with BMW AG.
 the iDrive screen with Ogni, the phone remote, and a simulated car (gear, speed, Settings) beside it. Pick an effect and
 press START; shift to D or move the speed slider and the show stops; open **Settings** under the screen and switch on
 **Track mode** to see its disclaimer and a show while driving. The right-hand column lists the requests Ogni would send
-to the light units. Everything there is simulated: no car is connected. The page is
+to the light units. Everything there is simulated: no car is connected. Under it, the Show page as the app itself
+draws it in 0.4.2 and in 0.3.0, side by side, to tell on the car which code runs. The page is
 [docs/demo/index.html](docs/demo/index.html): open it from a clone in any browser too.
 
 [![The demo: a show running](docs/screens/demo.png)](https://htmlpreview.github.io/?https://github.com/sargsyanvlad/ogni/blob/main/docs/demo/index.html)
