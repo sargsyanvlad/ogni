@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ogni demo</title>
+<meta name="claude:search" content="An interactive demo of Ogni 0.4.2, a light-show app for a BMW iDrive 7 head unit: the iDrive screen, a phone remote and a simulated car side by side. Pick an effect and press START to see the lamps light up and the requests the app would send. A comparison shows the real Show page of 0.4.2 next to the older 0.3.0 one.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -114,6 +115,13 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
 .how div{border-top:3px solid #ffffff26;padding-top:12px}.how div:first-child{border-color:var(--red)}
 .how b{display:block;font:600 17px/1.3 Inter,sans-serif;margin-bottom:6px}.how p{margin:0;color:#c6cfdb;font-size:15px}
 .foot{color:var(--dim);font-size:14px;border-top:1px solid #ffffff14;margin-top:6px}
+.cmp h2{font:700 clamp(24px,3vw,32px)/1.1 Ubuntu,sans-serif;margin:0 0 8px}.cmp>p{color:#c6cfdb;max-width:70ch;margin:0 0 18px}
+.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.shots figure{margin:0;background:var(--pan);border:1px solid var(--edge);border-radius:16px;padding:12px}.shots figure.ok{border-color:#38d27a80}
+.shots img{display:block;width:100%;height:auto;border-radius:8px}
+.shots figcaption{font:600 16px/1.35 Inter,sans-serif;margin:10px 2px 0}.shots figcaption span{display:block;font-weight:400;color:var(--dim);font-size:14px}
+.diff{margin:18px 0 0;padding:0;list-style:none;display:grid;gap:10px;max-width:900px}.diff li{background:var(--pan2);border:1px solid var(--edge);border-radius:12px;padding:12px 14px;color:#c6cfdb;font-size:15px}.diff b{color:var(--ink)}
+@media(max-width:800px){.shots{grid-template-columns:1fr}}
 .lamp .g,.lamp .c{opacity:0;transition:opacity 70ms}.lamp.on .g,.lamp.on .c,.spot.on .g,.spot.on .c{opacity:1}.beam{opacity:0;transition:opacity 90ms}.beam.on{opacity:1}
 @media(max-width:1100px){.under{grid-template-columns:minmax(0,1fr) 300px}.under .log{grid-column:1 / -1}.show{grid-template-columns:minmax(0,.8fr) minmax(0,1fr)}.show .fxcard{grid-column:1 / -1;order:3}.disc{grid-column:1 / -1}.how{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){.under,.two,.three,.show{grid-template-columns:minmax(0,1fr)}.phone{max-width:340px;margin:0 auto;width:100%}.disc .row{grid-template-columns:1fr}.page{padding:10px}.tabs button{padding:0 12px;font-size:16px}}
@@ -125,7 +133,7 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
 <header class="band">
   <div class="stripe"></div>
   <h1>Ogni: как это будет работать</h1>
-  <p class="lede">Экран iDrive с Ogni, пульт на телефоне и сама машина, всё в симуляции. Выберите эффект и нажмите <b>START</b>. Можно переключить передачу, разогнать машину и включить режим трека: кнопка <b>Settings</b> под экраном (как на машине) или галочка в блоке «Машина». Справа видны команды, которые Ogni отправил бы блокам света. <b>Машины здесь нет:</b> это демо по коду версии 0.2.0, на автомобиле приложение ещё не запускалось.</p>
+  <p class="lede">Экран iDrive с Ogni, пульт на телефоне и сама машина, всё в симуляции. Выберите эффект и нажмите <b>START</b>. Можно переключить передачу, разогнать машину и включить режим трека: кнопка <b>Settings</b> под экраном (как на машине) или галочка в блоке «Машина». Справа видны команды, которые Ogni отправил бы блокам света. <b>Машины здесь нет:</b> это демо по коду версии 0.4.2, всё здесь симуляция. <a href="#check" style="color:var(--blue)">Как отличить 0.4.2 от старой версии на экране машины</a>.</p>
 </header>
 
 <section class="band" aria-label="Экран iDrive">
@@ -160,6 +168,22 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
   </div>
 </section>
 
+<section class="band cmp" id="check">
+  <h2>Как отличить 0.4.2 на экране машины</h2>
+  <p>Обе картинки ниже нарисованы самим кодом Ogni на стенде, на той же странице Show и с теми же фарами. Стор может показывать 0.4.2, но если экран в машине похож на картинку «Старый код», в машине работает старый код.</p>
+  <div class="shots">
+    <figure class="ok"><a href="show-0.4.2.png"><img src="show-0.4.2.png" alt="Страница Show в Ogni 0.4.2: двенадцать эффектов, первый Police" width="1600" height="520" loading="lazy"></a><figcaption>Так должно быть: 0.4.2<span>Как в 0.4.0 и 0.4.1: эффекты с 0.4.0 не менялись.</span></figcaption></figure>
+    <figure><a href="show-0.3.0.png"><img src="show-0.3.0.png" alt="Страница Show в Ogni 0.3.0: десять эффектов, первый Wig-wag" width="1600" height="520" loading="lazy"></a><figcaption>Старый код: 0.3.0<span>Если в машине так, стоит не 0.4.2.</span></figcaption></figure>
+  </div>
+  <ul class="diff">
+    <li><b>Первая плитка.</b> В 0.4.2 это Police, в 0.3.0 это Wig-wag. Красная рамка отмечает просто выбранный эффект: выбор сохраняется между запусками, поэтому на машине рамка может стоять на другой плитке.</li>
+    <li><b>Эффектов 12, три ряда по четыре.</b> Есть Rapid strobe, High and fog и Police + fog, нет Count up. В 0.3.0 эффектов 10, и последний ряд неполный.</li>
+    <li><b>Police и Double flash зависят от фар машины.</b> Картинка 0.4.2 нарисована для фар, которые держат сторону: подпись «high beam, the low beam stays on», дальний мигает слева, потом справа. Если Ogni при сканировании решил, что фары так не умеют (Car → строка «Headlamps: no side of their own»), подпись будет «both sides at once on this car (its headlamps cannot hold a side)», и обе фары мигают вместе. В демо это переключает галочка «Фары держат сторону» в блоке «Машина».</li>
+    <li><b>Подпись под START.</b> В 0.4.2: «Light switch on low beam for the strobes…». В 0.3.0: «Light switch at 0…».</li>
+    <li><b>Settings.</b> Если список настроек рисует сам Ogni, вверху написано «Version 0.4.2», а внизу есть пункт «QR log for phone» (он появился в 0.4.1). Если список штатный, от iDrive, этих строк не будет ни в одной версии.</li>
+  </ul>
+</section>
+
 <section class="band">
   <div class="how">
     <div><b>1. Кнопка на экране или телефоне</b><p>Обе отправляют одно и то же действие, и проверки у них одинаковые. Телефон подключается к Wi-Fi машины по QR-коду.</p></div>
@@ -167,7 +191,7 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
     <div><b>3. Команды блокам света</b><p>Кузовной блок 0x40 (функции света по таймеру), фары 0x43 и 0x44 (LED-каналы), задние фонари. Таймер стоит в самом блоке, поэтому при сбое лампа гаснет сама.</p></div>
     <div><b>4. Свет снова у машины</b><p>В конце шоу Ogni гасит всё, что включил, и закрывает сессии (10 01). Блоки и сами выходят из сессии через несколько секунд.</p></div>
   </div>
-  <p class="foot">Демо собрано по коду Ogni 0.2.0: те же эффекты, проверки и команды. Блоки машины в демо — ожидаемые для G05 2019 (BDC_G05, FLM02X), отметки «горит» на странице Lights — образец. Ogni не связан с BMW AG.</p>
+  <p class="foot">Демо собрано по коду Ogni 0.4.2: те же эффекты, проверки и команды. В машине 0.4.2 ещё не проверяли. Блоки машины в демо — ожидаемые для G05 2019 (BDC_G05, FLM02X), отметки «горит» на странице Lights — образец. Ogni не связан с BMW AG.</p>
 </section>
 
 <script>
@@ -216,7 +240,7 @@ const scaled = (fr, sp) => fr.map((f) => { const ms = Math.max(200, Math.round(f
 /* a strobe flash: the body controller lights it `flash` ms; side: the high beam on that side only, the other headlamp held */
 const flash = (id, side, ms, len) => { const f = { on: [id], ms: ms || 200, flash: len || FLASH_MS }; if (side && id === 'fn.high') f.side = side; return f; };
 const burst = (o, id, side, n, pause) => { for (let i = 0; i < n; i++) o.push(flash(id, side)); o.push(dark(pause, id === 'fn.high' ? (side === 'L' ? 'R' : 'L') : null)); };
-const sidesHow = (h) => (h ? 'high beam, the low beam stays on' : 'both sides at once (these headlamps cannot hold a side)');
+const sidesHow = (h) => (h ? 'high beam, the low beam stays on' : 'both sides at once on this car (its headlamps cannot hold a side)');
 const chans = (r, s) => Object.keys(r).filter((id) => r[id].kind === 'flm' && r[id].addr === (s === 'L' ? 0x43 : 0x44) && r[id].item > 0).sort((a, b) => r[a].item - r[b].item);
 const sweepOrder = (r) => { const l = chans(r, 'L'), rr = chans(r, 'R');
   return (l.length ? l : [first(r, ['fn.cornerLeft']), first(r, ['flm.L.0','fn.indLeft'])].filter(Boolean)).concat([first(r, ['fn.fog','fn.high'])].filter(Boolean),
@@ -459,11 +483,12 @@ function pCar() {
 }
 function pSettings() {
   const row = (k, on, label, sub, cls) => '<button class="sw' + (on ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-act="tog" data-k="' + k + '"><span>' + label + '<small>' + sub + '</small></span><span class="knob"></span></button>';
-  return '<div class="card"><h3>Settings</h3>' +
+  return '<div class="card"><h3>Settings</h3><p style="color:var(--dim);font-size:15px;margin:-6px 0 10px">Version 0.4.2</p>' +
+    '<div class="sw static"><span style="color:#ff6b6d">Stop all<small>Stops every app\'s work on the car</small></span><span style="color:var(--dim)">›</span></div>' +
     row('allow', st.allow, 'Allow light shows', 'Parked in P on private ground, nobody in front; or track mode on a closed track') +
     row('track', st.track, 'Track mode', 'Shows while driving, closed tracks only, never public roads. Off at every start of Ogni; asks for the disclaimer on Show.', 'trk') +
-    '<div class="sw static"><span>Colour theme<small>M Tricolour</small></span><span style="color:var(--dim)">›</span></div><div class="sw static"><span>Renderer<small>GPU 60 fps if installed (default)</small></span><span style="color:var(--dim)">›</span></div>' +
-    '<p style="color:var(--dim);font-size:14px;margin:12px 0 0">On the car this is the HMI\'s own settings list for Ogni (the Settings button on the bar).</p></div>';
+    [['Colour theme', 'M Tricolour'], ['Screen layout', 'Full screen'], ['Renderer', 'GPU 60 fps if installed (default)'], ['QR log for phone', 'The log as codes a phone camera reads and copies'], ['Settings history', 'Changes kept'], ['QR log', 'The app\'s log as codes to photograph']].map((x) => '<div class="sw static"><span>' + x[0] + '<small>' + x[1] + '</small></span><span style="color:var(--dim)">›</span></div>').join('') +
+    '<p style="color:var(--dim);font-size:14px;margin:12px 0 0">On the car Ogni draws this list itself when it runs on the GPU renderer; otherwise iDrive shows its own list, without the version line and QR log for phone.</p></div>';
 }
 function render() {
   const m = mode();
