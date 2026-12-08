@@ -35,9 +35,32 @@ Built and tested on the bench only. Never write "works" about the car: "passes o
   projects. Keep personal names out of repo files (LICENSE says "Ogni authors").
 - Never ship a bench build (`tools/bench_build.sh` uses a stub SDK). Do not commit or push unless asked.
 
+## Releases: versions, branches, merging (2026-12-08, as the owner's other project keeps them)
+mgu Store reads this repository's `main`. It offers every new commit on `main` as an update and installs one only under
+a new version: after PR #3 (the demo: README and `docs/demo` only, merged with the version left at 0.4.2) the Store
+listed Ogni as `0.4.2 -> 416ead6` and could not install it (the owner's photo); 0.4.3 fixed that.
+- **Every merge to `main` raises the version**, whatever it changes (the app, the demo, docs, tests): a patch (0.4.x)
+  for a fix or a small change, a minor (0.x.0) for new features. The version is in two places that must agree:
+  `apps/ogni/app.json` and the `ogni` component in `mgu-repo.json`. A change to `native/ogni-net` also raises the
+  `ogni-net` component's version and the `ogni` component's `requires` (both in `mgu-repo.json`). `test/release.test.js` checks this against `origin/main`.
+- Each version: an entry at the top of `STATUS.md` (`## <version> (<month year>): <what>`; on the bench only, or
+  exactly what the car showed), the title of `docs/TEST_PLAN.ru.md`, and a step there for what the car has not shown.
+- Branches: one per version, `ogni-<version>`. Demo work goes in under a version of its own too. Never commit on `main`.
+- Commits only when the owner asks: unsigned (`git -c commit.gpgsign=false commit`; 1Password signing fails here), no
+  attribution lines, no personal names. Before a commit `node test/run_all.js` passes (with the lint when an eslint is
+  at hand).
+- GitHub: `GH_TOKEN=$(gh auth token --user sargsyanvlad)` per command; never switch the gh account. Push with
+  `git -c credential.helper= -c credential.helper='!f() { echo username=x-access-token; echo "password=$(gh auth token --user sargsyanvlad)"; }; f' push ...`.
+  No force push: when a branch's base was squash-merged, merge `main` into the branch (resolve to the branch's own
+  tree) and retarget its PR to `main`.
+- PRs into `main`, titled `<version>: <what changed>`, with Why / the changes / Not verified on the car / Checks. Each
+  is driven to Greptile 5/5 and its approval (the global rule), unless the owner says to merge at once.
+- Merging: squash, subject `<PR title> (#N)`. Should GitHub ask for a review first, `--admin` only on the owner's word
+  for that PR. Then check that `main` has the new version in both places.
+
 ## Commands
 ```
-node test/run_all.js
+node test/run_all.js                 # every test, test/release.test.js among them (the version against origin/main)
 OGNI_ESLINT=<eslint 8 binary> node test/run_all.js
 sh tools/bench_build.sh <dir> && node tools/preview_states.js <dir>/dist/ogni <out>
 node tools/make_icon.js

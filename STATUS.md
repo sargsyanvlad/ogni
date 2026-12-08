@@ -1,5 +1,18 @@
 # Status
 
+## 0.4.3 (December 2026): main under a new version again; the release rules
+
+No change to the app or to ogni-net. After the demo's PR (#3: README and `docs/demo` only, merged with the version left
+at 0.4.2) mgu Store listed Ogni as `0.4.2 -> 416ead6` and could not install it (the owner's photo, 2026-12-08): the Store
+offers every new commit on `main` as an update and installs one only under a new version. 0.4.3 is that commit under a
+new version, so the Store installs it in place of 0.4.2.
+
+- The release rules are written down in `CLAUDE.md` ("Releases"), as the owner's other project keeps them, with this
+  lesson: every merge to `main` raises the version, docs and demo included.
+- New `test/release.test.js`: the version is `x.y.z` and the same in `apps/ogni/app.json` and `mgu-repo.json`, the app
+  asks for the ogni-net the repo has, this file and the test plan name the version, and a branch that changes anything
+  against `origin/main` has a higher version than `main` (ogni-net's too when `native/ogni-net` changes).
+
 ## 0.4.2 (December 2026): the same app under a new version
 
 No change to the app or to ogni-net: 0.4.1's code under a higher version, so that mgu Store takes the build from
