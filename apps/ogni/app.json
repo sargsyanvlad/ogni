@@ -2,7 +2,7 @@
   "id": "ogni",
   "title": "Ogni",
   "description": "Light shows on the car's own exterior lights (parked; or on a closed track in track mode), a phone remote, and the headlamps' welcome light (read and exported, never written).",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "vendor": "custom",
   "loggingId": "OGN1",
   "iconGlyph": "OG",
