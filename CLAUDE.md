@@ -24,6 +24,13 @@ Built and tested on the bench only. Never write "works" about the car: "passes o
   higher, at most 1500 mA / 100 % per channel in `permitted()`; let go with `31 02 3000` and `10 01`. It has no timer
   of its own: it ends when the headlamp leaves the extended session (by itself, seconds after the last request, if
   the app stops). Parked shows only, never in track mode.
+- A side's flash on FLM02-family headlamps (0.5.0, the owner's ask of 2026-12-29: Police as BimmerLight does it, low beam
+  on, two high beam flashes left, two right): `31 01 A54B` on the one LED channel the headlamp itself showed rising with
+  the high beam (`22 D6DB` read before and with it), never brighter than read then, each flash stopped with `31 02 A54B`
+  and at most 1 s in the unit. Never guess a channel: none found, both sides flash and the app says why. Every LED of a side (channel
+  0) only with both "every LED" lamps marked Lit: by the `wholelamp` setting, or when no channel was found. Parked shows
+  only, never in track mode.
+- The low beam under a show (`fn.low`, effects with `low: true`): parked shows only, 2 s a request, off at the end.
 - Lighting needs the Guard: allowed setting, P, a fresh speed of 0, the link, no Stop all. Reads (scan, welcome) do not.
 - Track mode (owner's decision, 2026-12-03: the car is a track car) is the only way a show runs while driving: off at every
   start, disclaimer accepted each time, `catalog.TRACK_LAMPS` only (high beam, fog, cornering lights), re-enforced in

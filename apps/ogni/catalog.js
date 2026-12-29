@@ -23,6 +23,13 @@
  * and all, while the body controller's high beam flashes; the flash shows on the other side only. 31 02 3000, or
  * leaving the session, gives it back to the car. Nothing brighter than the car's own: only values just read go back.
  * The way and the numbers are from idrive7-apps (apps/ambient_config/strobe.js, MIT, police on the high beam).
+ *
+ * A side of its own on the FLM2 family (LED_SIDES: FLM02, FLM02X, FLM2_1, which take no hold): that headlamp's own high
+ * beam LED is flashed with the LED channel routine above. Which channel it is, the car says: both headlamps' LED
+ * readings (22 D6DB: per channel the PWM %, the current in mA, the voltage, the phase) before and while the body
+ * controller lights the high beam; what lights up is the high beam (highLeds), and it is never driven brighter than it
+ * was then. The other LEDs are left to the car, so its low beam stays. The reading's layout: Light Show and
+ * idrive7-apps (MIT); a G20's readings (bimmerlight-visualizer, MIT).
  */
 
 const BDC = 0x40;
@@ -102,6 +109,10 @@ const HOLD = {
 };
 const HOLD_ORDER = ['flm01', 'fle'];
 const HOLD_SET = [0x30, 0x00];
+/* The FLM2 family's LED reading, and how much brighter (PWM %) the high beam must make a channel to count as its own. */
+const LED_READ = [0xD6, 0xDB];
+const LED_STRIDE = 5;
+const LED_RISE = 10;
 const MAX_CUR = 150;               // 1500 mA in 10 mA steps: the most any headlamp channel is described with
 
 /* RLM2 functions (TAB_RLM_LICHTFUNKTIONEN). */
@@ -226,6 +237,47 @@ function holdRequest(addr, chans) {
 /** The request that gives a held headlamp back to the car. */
 const releaseRequest = (addr) => ({ addr: addr, sid: 0x31, data: [0x02].concat(HOLD_SET) });
 
+/**
+ * Both headlamps are of the FLM2 family (units: the scan's): each side's high beam LED can be flashed on its own.
+ * { kind: 'flm2', name, key }, key naming this pair of headlamps, or null.
+ */
+function ledSides(units) {
+    const at = (addr) => (units || []).find((u) => u.addr === addr && u.kind === 'flm');
+    const l = at(FLM.L), r = at(FLM.R);
+    return l && r ? { kind: 'flm2', name: l.name.replace(/_L$/, ''), key: l.index + '/' + r.index } : null;
+}
+/** A headlamp's LED channels from its reading (62 D6 DB, then 5 bytes a channel): [{ pwm, ma }], channel 1 first; or null. */
+function ledReading(uds) {
+    if (!uds || uds[0] !== 0x62 || uds[1] !== LED_READ[0] || uds[2] !== LED_READ[1]) return null;
+    const n = (uds.length - 3) / LED_STRIDE;
+    if (n !== Math.floor(n) || n < 8 || n > 17) return null;
+    const out = [];
+    for (let i = 0; i < n; i++) { const o = 3 + LED_STRIDE * i; out.push({ pwm: uds[o], ma: (uds[o + 1] << 8) | uds[o + 2] }); }
+    return out;
+}
+/** The channels the high beam lit, from the readings before and with it: [{ ch, pwm, ma, rise }], the strongest first. */
+function highLeds(before, after) {
+    const out = [];
+    (after || []).forEach((c, i) => {
+        const was = before && before[i] ? before[i].pwm : 0, rise = c.pwm - was;
+        if (c.ma > 0 && c.pwm <= 100 && rise >= LED_RISE) out.push({ ch: i + 1, pwm: c.pwm, ma: c.ma, rise: rise });
+    });
+    return out.sort((a, b) => b.rise * b.ma - a.rise * a.ma || a.ch - b.ch);
+}
+/**
+ * The channel to flash on each side from both sides' highLeds: the strongest one both have, else each side's own
+ * strongest. skip: lamp ids marked as doing nothing. { L: { ch, pwm }, R: { ch, pwm } } or null.
+ */
+function pickHigh(left, right, skip) {
+    const ok = (side) => (c) => !(skip || []).some((id) => id === 'flm.' + side + '.' + c.ch);
+    const l = (left || []).filter(ok('L')), r = (right || []).filter(ok('R'));
+    if (!l.length || !r.length) return null;
+    const both = l.map((a) => ({ a: a, b: r.find((c) => c.ch === a.ch) })).filter((x) => x.b)
+        .sort((x, y) => (y.a.rise * y.a.ma + y.b.rise * y.b.ma) - (x.a.rise * x.a.ma + x.b.rise * x.b.ma))[0];
+    const a = both ? both.a : l[0], b = both ? both.b : r[0];
+    return { L: { ch: a.ch, pwm: a.pwm }, R: { ch: b.ch, pwm: b.pwm } };
+}
+
 /** The positive reply's first byte for a request. */
 const positive = (sid) => sid + 0x40;
 
@@ -241,7 +293,7 @@ function permitted(addr, sid, data) {
         if (addr === BDC) return is([0xD5, 0x42]);
         // the headlamps' LED channel readings, and their welcome light coding records (reads only)
         // and the held headlamps' channels (FLM01, FLE)
-        if (addr === FLM.L || addr === FLM.R) return is([0xD6, 0xDB]) || is([0x30, 0x09]) || is([0x30, 0x0A]) || HOLD_ORDER.some((k) => is(HOLD[k].read));
+        if (addr === FLM.L || addr === FLM.R) return is(LED_READ) || is([0x30, 0x09]) || is([0x30, 0x0A]) || HOLD_ORDER.some((k) => is(HOLD[k].read));
         return false;
     }
     if (!light) return false;
@@ -276,4 +328,5 @@ function permitted(addr, sid, data) {
 
 module.exports = { BDC, FLM, RLM, LIGHT_ADDRESSES, UNITS, FN, FN_COMMON, FN_TEST_ONLY, TRACK_LAMPS, RFN, MAX_FN_MS, MAX_SECONDS,
     HOLD, HOLD_ORDER, MAX_CUR, unitFor, otherName, lampsFor, onRequest, offRequest, holdChannels, holdRequest, releaseRequest,
+    LED_READ, ledSides, ledReading, highLeds, pickHigh,
     positive, permitted, indexHex, hex2, seconds };

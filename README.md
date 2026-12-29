@@ -18,7 +18,7 @@ the iDrive screen with Ogni, the phone remote, and a simulated car (gear, speed,
 press START; shift to D or move the speed slider and the show stops; open **Settings** under the screen and switch on
 **Track mode** to see its disclaimer and a show while driving. The right-hand column lists the requests Ogni would send
 to the light units. Everything there is simulated: no car is connected. Under it, the Show page as the app itself
-draws it in 0.4.2 and in 0.3.0, side by side, to tell on the car which code runs. The page is
+draws it in 0.5.0 and in 0.4.2, side by side, to tell on the car which code runs. The page is
 [docs/demo/index.html](docs/demo/index.html): open it from a clone in any browser too.
 
 [![The demo: a show running](docs/screens/demo.png)](https://htmlpreview.github.io/?https://github.com/sargsyanvlad/ogni/blob/main/docs/demo/index.html)
@@ -43,12 +43,12 @@ draws it in 0.4.2 and in 0.3.0, side by side, to tell on the car which code runs
 
 | Page | What it does |
 |---|---|
-| **Show** | Pick one of twelve effects: the strobes on the high beam (Police: three flashes left, three right; Strobe; Rapid strobe; Double flash; Wig-wag; High and fog; Police + fog; Heartbeat), then Indicator dance, Front to rear, Sweep, Sparkle. Speed, length (15/30/60 s) and headlamp LED brightness. START / STOP. The car on the left lights up as the show does (or previews it). An effect the car's lamps cannot do is greyed out with the reason. |
-| **Lights** | Every lamp the car's light units offer. **Test** lights one for 2 seconds; then say what you saw: *Lit*, *Nothing* or *Odd*. Headlamp LED channels and rear lights join the shows only once seen lit. |
+| **Show** | Pick one of twelve effects: the strobes on the high beam (Police: two flashes left, two right, the low beam on; Strobe; Rapid strobe; Triple flash; Wig-wag; High and fog; Police + fog; Heartbeat), then Indicator dance, Front to rear, Sweep, Sparkle. Speed, length (15/30/60 s) and headlamp LED brightness. START / STOP. The car on the left lights up as the show does (or previews it). An effect the car's lamps cannot do is greyed out with the reason. |
+| **Lights** | Every lamp the car's light units offer. **Test** lights one for 2 seconds; then say what you saw: *Lit*, *Nothing* or *Odd*. Headlamp LED channels and rear lights join the shows only once seen lit (the strobes' own high beam LED is the exception: the headlamp itself shows which one it is). |
 | **Welcome** | Reads the headlamps' welcome light (two plain reads per headlamp), keeps every read, draws its curves and plays it. Change its speed and brightness, mirror left to right, then **Export** the two coding records as text for BimmerCode's expert mode or E-Sys. |
 | **Phone** | A QR code (and its address to type): the phone on the car's Wi-Fi gets every button of the screen, with the same checks. Below, each link from the phone to Ogni: the server, the phone port tool, the car's Wi-Fi address, what reached the port, the requests Ogni saw. |
-| **Car** | The checks (allowed, P, speed 0, diagnostic link, no Stop all), the light units found (and whether the headlamps can hold a side), the last requests and replies. |
-| **Settings** (bar button) | **Allow light shows** (off until you switch it on) and **Track mode** (off at every start; see below), colour theme, layout, renderer. **QR log for phone**: the app's log as codes a phone's camera reads; copy each page's text into an issue or a chat, and `node tools/qrlog_decode.js` turns it back into the log (the kit's own **QR log** is for photos). |
+| **Car** | The checks (allowed, P, speed 0, diagnostic link, no Stop all), the light units found (and whether the headlamps can flash a side at a time, and how), the last requests and replies. |
+| **Settings** (bar button) | **Allow light shows** (off until you switch it on) and **Track mode** (off at every start; see below), colour theme, layout, renderer. **Strobes: flash a side with its whole headlamp**: for FLM02 headlamps on which the one high beam LED is too weak (first mark both "every LED" lights Lit). **QR log for phone**: the app's log as codes a phone's camera reads; copy each page's text into an issue or a chat, and `node tools/qrlog_decode.js` turns it back into the log (the kit's own **QR log** is for photos). |
 
 ## Track mode (closed tracks only)
 
@@ -75,7 +75,7 @@ start of Ogni; switched on, it does nothing until its disclaimer is accepted on 
 ![Track mode](docs/screens/track.png)
 
 In the [demo](https://htmlpreview.github.io/?https://github.com/sargsyanvlad/ogni/blob/main/docs/demo/index.html):
-Police at 120 km/h in D. Only the cornering lights flash; the effects that would need brake lights, indicators or more
+Police at 120 km/h in D. Only the high beam flashes, both sides at once; the effects that would need brake lights, indicators or more
 lamps are greyed out with the reason; every request goes to the body controller (0x40), none to the headlamps.
 
 ![Track mode in the demo: Police at 120 km/h in D](docs/screens/demo-track.png)
@@ -88,11 +88,18 @@ lamps are greyed out with the reason; every request goes to the body controller 
   lamp goes dark by itself if Ogni stops; the units also leave the diagnostic session a few seconds after the last request
   and the car's own lights come back.
 - The strobes flash the body controller's high beam: one request a flash, the flash timed by the unit (100 ms). The
-  high beam is one function for both sides; for a side of its own, Ogni holds the other headlamp exactly as it is (its
-  channels read with `22 D667` / `22 D631`, written back unchanged with `31 01 3000`, let go with `31 02 3000`), so
-  the flash shows on one side and the low beam stays on. That works where the headlamps are FLM01 or FLE units (the
-  scan finds out, reads only); elsewhere the strobes flash both sides and the effect says so. The way comes from
-  idrive7-apps' police strobe (MIT).
+  high beam is one function for both sides, so a side of its own depends on the headlamps (the scan finds out, reads
+  only):
+  - **FLM01 / FLE**: Ogni holds the other headlamp exactly as it is (its channels read with `22 D667` / `22 D631`,
+    written back unchanged with `31 01 3000`, let go with `31 02 3000`), so the flash shows on one side.
+  - **FLM02 family**: Ogni lights that headlamp's own high beam LED (`31 01 A54B`, then `31 02 A54B`: two requests a
+    flash, lit about 280 ms). Which LED that is, the car shows once: before the first such strobe the high beam lights
+    for a moment while both headlamps' LEDs are read (`22 D6DB`); the LED is never driven brighter than it was then.
+  - otherwise the strobes flash both sides, and the effect says so.
+
+  Both ways come from idrive7-apps' strobes (MIT). Parked shows only.
+- Under Police, Triple flash and Police + fog Ogni also keeps the low beam on (`2E D542 00 03`, 2 s a request, renewed
+  in the pauses). Not in track mode: there the low beam stays the car's.
 - One list of telegrams is the only thing that can leave the app (`apps/ogni/catalog.js` `permitted()`): reads, the
   sessions 01 and 03, the lamp requests within their limits, and the headlamp hold with values no higher than the
   car's own (at most 1500 mA, 100 %). No coding writes, no resets, no security access, no other units.

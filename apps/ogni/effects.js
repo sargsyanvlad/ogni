@@ -8,11 +8,12 @@
  *
  *   fx.blurbFor(rig, hold)           -> the line under its name on this car (or fx.blurb)
  *
- * rig: the lamps a show may use (catalog.lampsFor, filtered by the tests: usable()), keyed by id. o.hold: the car's
- * headlamps can be held a side at a time (catalog HOLD).
+ * rig: the lamps a show may use (catalog.lampsFor, filtered by the tests: usable()), keyed by id. o.hold: this car can
+ * show the high beam a side at a time (catalog HOLD or ledSides).
+ * fx.low: the low beam is kept on under the whole show (parked; the runner renews it, low()).
  * A frame lists the lamps lit during it; a lamp not listed is dark. frame.flash: a body controller function lit only
  * that long (the unit switches it off; a strobe). frame.side 'L' / 'R': the high beam shows on that side only (the
- * runner holds the other headlamp at its own lights, where it can; else both sides flash). Requests cost 100 to 500 ms each on the head
+ * runner holds the other headlamp at its own lights, or flashes that side's own high beam LED; else both sides flash). Requests cost 100 to 500 ms each on the head
  * unit's transport (about 200 ms most of the time), one at a time, so a frame lights one lamp where it can and no
  * frame is shorter than MIN_MS: a body controller function lights for exactly its frame (the unit times it), a
  * headlamp LED channel from its request to the next frame's stop request. Shorter frames ran late and uneven.
@@ -78,7 +79,7 @@ function scaled(frames, speed) {
 const dark = (ms, side) => (side ? { on: [], ms: ms, side: side } : { on: [], ms: ms });
 /**
  * One flash of lamp id: lit `flash` ms (FLASH_MS) of a frame of ms. side 'L' / 'R': the high beam on that side only,
- * where the car's headlamps can be held (the runner holds the other one); elsewhere both sides.
+ * where the car's headlamps give a side of its own (the runner's part); elsewhere both sides.
  */
 const flash = (id, side, ms, len) => {
     const f = { on: [id], ms: ms || 200, flash: len || FLASH_MS };
@@ -91,17 +92,17 @@ function burst(out, id, side, n, pause) {
     for (let i = 0; i < n; i++) out.push(flash(id, side));
     out.push(dark(pause, id === 'fn.high' ? other(side) : null));
 }
-const SIDES_HOW = (hold) => (hold ? 'high beam, the low beam stays on' : 'both sides at once on this car (its headlamps cannot hold a side)');
+const SIDES_HOW = (hold) => (hold ? 'high beam, the low beam stays on' : 'both sides at once (no side of its own here)');
 
 const EFFECTS = [
     {
-        id: 'police', name: 'Police', blurb: 'Three flashes left, three right',
-        blurbFor: (rig, hold) => 'Three flashes left, three right: ' + SIDES_HOW(hold),
+        id: 'police', name: 'Police', blurb: 'Two flashes left, two right', low: true,
+        blurbFor: (rig, hold) => 'Two flashes left, two right: ' + SIDES_HOW(hold),
         needs: (rig) => (first(rig, FLASH) ? null : 'needs the high beam, fog or low beam'),
         frames: (rig, o) => {
             const b = first(rig, FLASH), out = [];
-            burst(out, b, 'L', 3, 300);
-            burst(out, b, 'R', 3, 300);
+            burst(out, b, 'L', 2, 300);
+            burst(out, b, 'R', 2, 300);
             return scaled(out, o.speed);
         },
     },
@@ -121,13 +122,13 @@ const EFFECTS = [
         frames: (rig, o) => scaled([flash(first(rig, FLASH), null, 200, RAPID_MS)], o.speed),
     },
     {
-        id: 'double', name: 'Double flash', blurb: 'Two short flashes left, then two right',
-        blurbFor: (rig, hold) => 'Two flashes left, two right: ' + SIDES_HOW(hold),
+        id: 'triple', name: 'Triple flash', blurb: 'Three flashes left, three right', low: true,
+        blurbFor: (rig, hold) => 'Three flashes left, three right: ' + SIDES_HOW(hold),
         needs: (rig) => (first(rig, FLASH) ? null : 'needs the high beam, fog or low beam'),
         frames: (rig, o) => {
             const b = first(rig, FLASH), out = [];
-            burst(out, b, 'L', 2, 450);
-            burst(out, b, 'R', 2, 450);
+            burst(out, b, 'L', 3, 300);
+            burst(out, b, 'R', 3, 300);
             return scaled(out, o.speed);
         },
     },
@@ -151,12 +152,12 @@ const EFFECTS = [
         frames: (rig, o) => scaled([flash('fn.high', null, 250, 150), flash('fn.fog', null, 250, 150)], o.speed),
     },
     {
-        id: 'escort', name: 'Police + fog', blurb: 'Three left, three right, then the fog lights twice',
+        id: 'escort', name: 'Police + fog', blurb: 'Two left, two right, then the fog lights twice', low: true,
         needs: (rig) => (has(rig, 'fn.high') && has(rig, 'fn.fog') ? null : 'needs the high beam and the fog lights'),
         frames: (rig, o) => {
             const out = [];
-            burst(out, 'fn.high', 'L', 3, 250);
-            for (let i = 0; i < 3; i++) out.push(flash('fn.high', 'R'));
+            burst(out, 'fn.high', 'L', 2, 250);
+            for (let i = 0; i < 2; i++) out.push(flash('fn.high', 'R'));
             out.push(dark(250));
             out.push(flash('fn.fog', null, 250, 150), flash('fn.fog', null, 250, 150), dark(400, 'L'));
             return scaled(out, o.speed);
@@ -218,6 +219,11 @@ const EFFECTS = [
     },
 ];
 
+/** The lamp kept on under a show of these frames: the low beam, for an effect that wants it and does not flash it. */
+function low(fx, rig, frames) {
+    return fx.low && rig['fn.low'] && !frames.some((f) => f.on.indexOf('fn.low') >= 0) ? rig['fn.low'] : null;
+}
+
 /** Left to right across the front: the left headlamp's channels or its whole, the middle lamps, then the right. */
 function sweepOrder(rig) {
     const left = channels(rig, 'L'), right = channels(rig, 'R');
@@ -229,7 +235,7 @@ function sweepOrder(rig) {
 
 /**
  * What a frame lights, as the car picture shows it: lamp ids, the high beam of a side frame as 'fn.high@L' / '@R'
- * where the headlamps hold the other side (hold), else both.
+ * where the headlamps give a side of its own (hold), else both.
  */
 function litOf(f, hold) {
     return f.on.map((id) => (hold && f.side && id === 'fn.high' ? id + '@' + f.side : id));
@@ -253,4 +259,4 @@ function seeded(seed) {
 /** The total length of one round of frames, ms. */
 const roundMs = (frames) => frames.reduce((a, f) => a + f.ms, 0);
 
-module.exports = { EFFECTS, SPEED, MIN_MS, FLASH_MS, RAPID_MS, usable, rigOf, pair, first, channels, sweepOrder, litOf, litAt, seeded, roundMs };
+module.exports = { EFFECTS, SPEED, MIN_MS, FLASH_MS, RAPID_MS, usable, rigOf, pair, first, channels, sweepOrder, low, litOf, litAt, seeded, roundMs };

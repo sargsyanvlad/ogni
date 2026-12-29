@@ -19,12 +19,15 @@ function clock(start) {
 /**
  * A fake Diag: physical(target, sid, data) answers from the light units' identities and behaviour.
  * o.ids: Map addr -> [3 identity bytes]; o.refuse(addr, sid, data) -> NRC or null; o.cost: ms a request takes.
+ * o.leds: { addr: { low: [ch...], high: { ch: pwm } } }: headlamps of the FLM2 family that read their LEDs (22 D6DB, 15
+ * channels), the low beam's and the high beam's channels lit while the body controller lights that function.
  */
 function diag(o) {
     const opt = o || {}, c = opt.clock;
     const ids = opt.ids || new Map([[0x40, [0x0F, 0x26, 0x80]], [0x43, [0x0F, 0x26, 0xC8]], [0x44, [0x0F, 0x26, 0xD8]]]);
+    const until = {}, clk = () => (c ? c.t : Date.now());       // body controller function -> lit until
     const d = {
-        p: {}, available: true, sent: [],
+        p: {}, available: true, sent: [], until: until,
         on() {}, removeListener() {},
         async functional(sid, data) {
             const m = new Map();
@@ -37,6 +40,7 @@ function diag(o) {
             if (c) c.t += opt.cost === undefined ? 200 : opt.cost;
             if (opt.silent && opt.silent(target, sid, data)) return null;
             const nrc = opt.refuse ? opt.refuse(target, sid, data) : null;
+            if (!nrc && target === 0x40 && sid === 0x2E) until[data[3]] = clk() + ((data[4] << 8) | data[5]) * 10;
             let r;
             if (nrc) r = [0x7F, sid, nrc];
             else if (sid === 0x22 && data[0] === 0xF1 && data[1] === 0x50) r = ids.has(target) ? [0x62, 0xF1, 0x50].concat(ids.get(target)) : null;
@@ -48,6 +52,14 @@ function diag(o) {
                 // a headlamp that can be held (FLM01 22 D667): current (10 mA), PWM % per channel
                 r = [0x62, data[0], data[1]];
                 opt.channels[target].forEach((c) => r.push(c[0], c[1]));
+            } else if (sid === 0x22 && opt.leds && opt.leds[target] && data[0] === 0xD6 && data[1] === 0xDB) {
+                // an FLM02 headlamp's LEDs: PWM %, mA (2 bytes), voltage, phase per channel
+                const l = opt.leds[target], on = (f) => (until[f] || 0) > clk();
+                r = [0x62, 0xD6, 0xDB];
+                for (let ch = 1; ch <= 15; ch++) {
+                    const pwm = Math.max(on(0x03) && l.low.indexOf(ch) >= 0 ? 80 : 0, on(0x05) && l.high[ch] ? l.high[ch] : 0);
+                    r.push(pwm, pwm ? 0x03 : 0, pwm ? 0xE8 : 0, pwm ? 9 : 0, 1);
+                }
             } else if (sid === 0x22) r = [0x62, data[0], data[1], 0, 0, 0];
             else if (sid === 0x10) r = [0x50, data[0], 0x00, 0x32, 0x01, 0xF4];
             else if (sid === 0x3E) r = [0x7E, 0x00];

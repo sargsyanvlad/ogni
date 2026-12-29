@@ -1,5 +1,42 @@
 # Status
 
+## 0.5.0 (December 2026): Police two left, two right, over the low beam, on FLM02 headlamps too
+
+The owner, 2026-12-29: the lights do not do what they should. With BimmerLight on this car they could switch on Police:
+the low beam on, the car flashing the left high beam twice, then the right one twice.
+
+- Why Ogni did not (from the code; the car's scan has not been seen): up to 0.4.3 a side of its own existed only where
+  the headlamps are FLM01 or FLE units. On the FLM02 family (FLM02, FLM02X, FLM2_1) the strobes went to the body
+  controller's high beam, one function for both sides, three flashes and three, and nothing kept the low beam on.
+- A side of its own on the FLM02 family: the strobes light that headlamp's own high beam LED with the LED routine
+  Ogni already had (`31 01 A54B <channel> <PWM> <seconds>`, then `31 02 A54B`), so the other headlamp is not touched.
+  Two requests a flash, lit about 280 ms, a round of Police about 2.4 s at 200 ms a request.
+- Which channel is the high beam's differs by headlamp, so the car shows it, once: before the first such strobe Ogni
+  reads both headlamps' LEDs (`22 D6DB`, a read), lights the body controller's high beam (2 s at most) and reads them
+  again. A channel that rose by 10 % PWM or more is the high beam's; the strongest one both sides have is used, never
+  brighter than it was read then. Kept in `leds.json`, found again after a new scan. The log says what was read.
+- The low beam is kept on under Police, Triple flash and Police + fog, parked: the body controller's own function
+  (`2E D542 00 03`), 2 s a request, renewed in the pauses. If the car refuses it, the show goes on without it.
+- Police is two and two now (it was three and three); the old Double flash is that, so its tile is **Triple flash**
+  (three and three). Police + fog is two, two and the fog lights twice.
+- When no LED is found, a side flashes with its whole headlamp if both "every LED" lamps were marked Lit on Lights. When
+  no side can be had at all, the strobes flash both sides as before, and the tile, the note, the Car page's Headlamps
+  line and the log say why.
+- New setting, off: **Strobes: flash a side with its whole headlamp**, for FLM02 headlamps on which one LED is too weak
+  or the wrong one: every LED of that side (`31 01 A54B 00`) at the brightness chosen on Show. It needs both "every
+  LED" lamps marked Lit on Lights first.
+- `permitted()` is unchanged: no new telegram, no new unit. The LED way is never used in track mode, which keeps its
+  three lamps and leaves the low beam to the car.
+- The car picture: the high beam reaches further than the low beam, so a flash on one side shows over a low beam that
+  stays on. The demo does the same, and compares the Show page with 0.4.x's.
+- Bench: `node test/run_all.js` passes; new tests for the LED readings, for Police on FLM02 headlamps (the search, two
+  and two, the low beam on under it, Stop, the refused low beam, no side found, the whole headlamp, track mode), and end to end
+  through the built app. The fake headlamp's readings are made up after a public G20 readout.
+- Not known until the car runs it: which headlamps this car has; whether `22 D6DB` answers there and shows the high beam;
+  whether one high beam LED is bright enough; whether the LED routine leaves that headlamp's low beam on; whether the low beam
+  function lights this car's low beam and whether the end of it makes the car's own one blink (the light switch on low
+  beam stays the advice); how even the pace is.
+
 ## 0.4.3 (December 2026): main under a new version again; the release rules
 
 No change to the app or to ogni-net. After the demo's PR (#3: README and `docs/demo` only, merged with the version left

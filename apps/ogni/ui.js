@@ -100,15 +100,18 @@ function litSpots(l, lit) {
  */
 function drawCar(cv, t, x, y, w, h, lamps, lit, mark, beams) {
     const P = (fx, fy) => [x + fx * w, y + fy * h];
-    // light ahead of the car, on the side (or sides) lit
+    // light ahead of the car, on the side (or sides) lit: the high beam reaches further and brighter than the others, so
+    // its flash on one side shows over a low beam that stays on
     const front = lamps.filter((l) => l.zone === 'front' && litSpots(l, lit));
     if (beams && front.length) {
-        const k = front.some((l) => l.key === 'high' || l.kind === 'flm') ? 1 : 0.6;
-        const xs = [];
-        front.forEach((l) => litSpots(l, lit).forEach((s) => { const fx = s[0] < 0.5 ? 0.24 : 0.76; if (xs.indexOf(fx) < 0) xs.push(fx); }));
-        xs.forEach((fx) => {
-            const a = P(fx - 0.09, 0.03), b = P(fx + 0.09, 0.03);
-            const spread = w * 0.55, top = Math.max(TOP + 10, y - h * 0.45);
+        const far = { 0.24: 0, 0.76: 0 };
+        front.forEach((l) => litSpots(l, lit).forEach((s) => {
+            const fx = s[0] < 0.5 ? 0.24 : 0.76, by = l.key === 'high' || l.kind === 'flm' ? 1.3 : 0.6;
+            far[fx] = Math.max(far[fx], by);
+        }));
+        [0.24, 0.76].filter((fx) => far[fx]).forEach((fx) => {
+            const a = P(fx - 0.09, 0.03), b = P(fx + 0.09, 0.03), k = far[fx];
+            const spread = w * (k > 1 ? 0.55 : 0.4), top = Math.max(TOP + 10, y - h * 0.45) + (k > 1 ? 0 : 60);
             cv.fill([a, b, [b[0] + spread * (fx < 0.5 ? 0.2 : 0.6), top], [a[0] - spread * (fx < 0.5 ? 0.6 : 0.2), top]], withAlpha('#dfeaff', 0.08 * k));
             cv.fill([a, b, [b[0] + spread * 0.15, top + 30], [a[0] - spread * 0.15, top + 30]], withAlpha('#dfeaff', 0.07 * k));
         });
@@ -421,9 +424,8 @@ function pageCar(cv, t, v, a) {
         });
         if (!sc.units.length) { cv.text('No light unit Ogni drives answered.', 584, y, 19, WARN); y += 30; }
         if (sc.fnRead) { cv.text(fitText(cv, 'Body controller light functions: ' + sc.fnRead, 17, 470), 584, y, 17, WARN); y += 28; }
-        // the strobes' sides: the headlamps held a side at a time, or both sides together
-        cv.text(fitText(cv, sc.hold ? 'Headlamps ' + sc.hold.name + ': high beam a side at a time' : 'Headlamps: no side of their own (high beam both sides)', 17, 470),
-            584, y, 17, sc.hold ? OK : t.dim);
+        // the strobes' sides: a side at a time (and how), or both sides together
+        cv.text(fitText(cv, sc.sides.text, 17, 470), 584, y, 17, sc.sides.ok ? OK : t.dim);
         y += 28;
         cv.text('Scanned ' + new Date(sc.at).toLocaleString(), 584, Math.max(y + 10, 380), 16, t.dim);
     }

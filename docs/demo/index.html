@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ogni demo</title>
-<meta name="claude:search" content="An interactive demo of Ogni 0.4.2, a light-show app for a BMW iDrive 7 head unit: the iDrive screen, a phone remote and a simulated car side by side. Pick an effect and press START to see the lamps light up and the requests the app would send. A comparison shows the real Show page of 0.4.2 next to the older 0.3.0 one.">
+<meta name="claude:search" content="An interactive demo of Ogni 0.5.0, a light-show app for a BMW iDrive 7 head unit: the iDrive screen, a phone remote and a simulated car side by side. Pick an effect and press START to see the lamps light up and the requests the app would send. A comparison shows the real Show page of 0.5.0 next to the older 0.4.x one.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -122,7 +122,7 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
 .shots figcaption{font:600 16px/1.35 Inter,sans-serif;margin:10px 2px 0}.shots figcaption span{display:block;font-weight:400;color:var(--dim);font-size:14px}
 .diff{margin:18px 0 0;padding:0;list-style:none;display:grid;gap:10px;max-width:900px}.diff li{background:var(--pan2);border:1px solid var(--edge);border-radius:12px;padding:12px 14px;color:#c6cfdb;font-size:15px}.diff b{color:var(--ink)}
 @media(max-width:800px){.shots{grid-template-columns:1fr}}
-.lamp .g,.lamp .c{opacity:0;transition:opacity 70ms}.lamp.on .g,.lamp.on .c,.spot.on .g,.spot.on .c{opacity:1}.beam{opacity:0;transition:opacity 90ms}.beam.on{opacity:1}
+.lamp .g,.lamp .c{opacity:0;transition:opacity 70ms}.lamp.on .g,.lamp.on .c,.spot.on .g,.spot.on .c{opacity:1}.beam{opacity:0;transition:opacity 90ms}.beam.on{opacity:.4}.beam.hi{opacity:1.0}
 @media(max-width:1100px){.under{grid-template-columns:minmax(0,1fr) 300px}.under .log{grid-column:1 / -1}.show{grid-template-columns:minmax(0,.8fr) minmax(0,1fr)}.show .fxcard{grid-column:1 / -1;order:3}.disc{grid-column:1 / -1}.how{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){.under,.two,.three,.show{grid-template-columns:minmax(0,1fr)}.phone{max-width:340px;margin:0 auto;width:100%}.disc .row{grid-template-columns:1fr}.page{padding:10px}.tabs button{padding:0 12px;font-size:16px}}
 @media(max-width:520px){.fx{grid-template-columns:1fr 1fr}.how{grid-template-columns:1fr}.fxc b{font-size:17px}.go{font-size:24px;min-height:68px}}
@@ -133,7 +133,7 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
 <header class="band">
   <div class="stripe"></div>
   <h1>Ogni: как это будет работать</h1>
-  <p class="lede">Экран iDrive с Ogni, пульт на телефоне и сама машина, всё в симуляции. Выберите эффект и нажмите <b>START</b>. Можно переключить передачу, разогнать машину и включить режим трека: кнопка <b>Settings</b> под экраном (как на машине) или галочка в блоке «Машина». Справа видны команды, которые Ogni отправил бы блокам света. <b>Машины здесь нет:</b> это демо по коду версии 0.4.2, всё здесь симуляция. <a href="#check" style="color:var(--blue)">Как отличить 0.4.2 от старой версии на экране машины</a>.</p>
+  <p class="lede">Экран iDrive с Ogni, пульт на телефоне и сама машина, всё в симуляции. Выберите эффект и нажмите <b>START</b>. Можно переключить передачу, разогнать машину и включить режим трека: кнопка <b>Settings</b> под экраном (как на машине) или галочка в блоке «Машина». Справа видны команды, которые Ogni отправил бы блокам света. <b>Машины здесь нет:</b> это демо по коду версии 0.5.0, всё здесь симуляция. <a href="#check" style="color:var(--blue)">Как отличить 0.5.0 от старой версии на экране машины</a>.</p>
 </header>
 
 <section class="band" aria-label="Экран iDrive">
@@ -155,7 +155,7 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
     <div class="ctl"><label for="spd">Скорость <output id="spdOut">0 км/ч</output></label><input type="range" id="spd" min="0" max="200" step="5" value="0"></div>
     <div class="tg"><span>Settings → Allow light shows</span><input type="checkbox" id="allow" checked></div>
     <div class="tg"><span>Settings → Track mode (только закрытая трасса)</span><input type="checkbox" id="track"></div>
-    <div class="tg"><span>Фары держат сторону (FLM01 / FLE): «Police» слева и справа по очереди</span><input type="checkbox" id="hold" checked></div>
+    <div class="tg"><span>Фары мигают по одной: «Police» два раза слева, два раза справа</span><input type="checkbox" id="hold" checked></div>
     <div class="tg"><span>Диагностический канал (TASU) есть</span><input type="checkbox" id="link" checked></div>
   </div>
 
@@ -169,18 +169,18 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
 </section>
 
 <section class="band cmp" id="check">
-  <h2>Как отличить 0.4.2 на экране машины</h2>
-  <p>Обе картинки ниже нарисованы самим кодом Ogni на стенде, на той же странице Show и с теми же фарами. Стор может показывать 0.4.2, но если экран в машине похож на картинку «Старый код», в машине работает старый код.</p>
+  <h2>Как отличить 0.5.0 на экране машины</h2>
+  <p>Обе картинки ниже нарисованы самим кодом Ogni на стенде, на той же странице Show и с теми же фарами. Если экран в машине похож на картинку «Старый код», в машине работает старый код.</p>
   <div class="shots">
-    <figure class="ok"><a href="show-0.4.2.png"><img src="show-0.4.2.png" alt="Страница Show в Ogni 0.4.2: двенадцать эффектов, первый Police" width="1600" height="520" loading="lazy"></a><figcaption>Так должно быть: 0.4.2<span>Как в 0.4.0 и 0.4.1: эффекты с 0.4.0 не менялись.</span></figcaption></figure>
-    <figure><a href="show-0.3.0.png"><img src="show-0.3.0.png" alt="Страница Show в Ogni 0.3.0: десять эффектов, первый Wig-wag" width="1600" height="520" loading="lazy"></a><figcaption>Старый код: 0.3.0<span>Если в машине так, стоит не 0.4.2.</span></figcaption></figure>
+    <figure class="ok"><a href="show-0.5.0.png"><img src="show-0.5.0.png" alt="Страница Show в Ogni 0.5.0: Police мигает два раза слева, два раза справа, четвёртая плитка Triple flash" width="1600" height="520" loading="lazy"></a><figcaption>Так должно быть: 0.5.0<span>Police: два раза слева, два раза справа, ближний горит.</span></figcaption></figure>
+    <figure><a href="show-0.4.2.png"><img src="show-0.4.2.png" alt="Страница Show в Ogni 0.4.0-0.4.3: Police по три вспышки, четвёртая плитка Double flash" width="1600" height="520" loading="lazy"></a><figcaption>Старый код: 0.4.0–0.4.3<span>Если в машине так, стоит не 0.5.0.</span></figcaption></figure>
   </div>
   <ul class="diff">
-    <li><b>Первая плитка.</b> В 0.4.2 это Police, в 0.3.0 это Wig-wag. Красная рамка отмечает просто выбранный эффект: выбор сохраняется между запусками, поэтому на машине рамка может стоять на другой плитке.</li>
-    <li><b>Эффектов 12, три ряда по четыре.</b> Есть Rapid strobe, High and fog и Police + fog, нет Count up. В 0.3.0 эффектов 10, и последний ряд неполный.</li>
-    <li><b>Police и Double flash зависят от фар машины.</b> Картинка 0.4.2 нарисована для фар, которые держат сторону: подпись «high beam, the low beam stays on», дальний мигает слева, потом справа. Если Ogni при сканировании решил, что фары так не умеют (Car → строка «Headlamps: no side of their own»), подпись будет «both sides at once on this car (its headlamps cannot hold a side)», и обе фары мигают вместе. В демо это переключает галочка «Фары держат сторону» в блоке «Машина».</li>
-    <li><b>Подпись под START.</b> В 0.4.2: «Light switch on low beam for the strobes…». В 0.3.0: «Light switch at 0…».</li>
-    <li><b>Settings.</b> Если список настроек рисует сам Ogni, вверху написано «Version 0.4.2», а внизу есть пункт «QR log for phone» (он появился в 0.4.1). Если список штатный, от iDrive, этих строк не будет ни в одной версии.</li>
+    <li><b>Подпись под Police.</b> В 0.5.0: «Two flashes left, two right…». В 0.4.x: «Three flashes left, three right…».</li>
+    <li><b>Четвёртая плитка.</b> В 0.5.0 это Triple flash (три слева, три справа), в 0.4.x — Double flash: он теперь и есть Police.</li>
+    <li><b>Какая сторона мигает.</b> На фарах FLM01 и FLE Ogni держит вторую фару как есть, на фарах семейства FLM02 включает светодиод дальнего в нужной фаре. Какой это светодиод, Ogni один раз узнаёт у самой машины: перед первым Police дальний загорится на секунду с двух сторон.</li>
+    <li><b>Если мигают обе фары сразу.</b> Под названием эффекта будет «both sides at once», а на странице Car — причина в строке «Headlamps». В демо это показывает галочка «Фары мигают по одной» в блоке «Машина».</li>
+    <li><b>Settings.</b> Новый пункт «Strobes: flash a side with its whole headlamp»: сторона мигает всей фарой, а не одним светодиодом дальнего.</li>
   </ul>
 </section>
 
@@ -191,7 +191,7 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
     <div><b>3. Команды блокам света</b><p>Кузовной блок 0x40 (функции света по таймеру), фары 0x43 и 0x44 (LED-каналы), задние фонари. Таймер стоит в самом блоке, поэтому при сбое лампа гаснет сама.</p></div>
     <div><b>4. Свет снова у машины</b><p>В конце шоу Ogni гасит всё, что включил, и закрывает сессии (10 01). Блоки и сами выходят из сессии через несколько секунд.</p></div>
   </div>
-  <p class="foot">Демо собрано по коду Ogni 0.4.2: те же эффекты, проверки и команды. В машине 0.4.2 ещё не проверяли. Блоки машины в демо — ожидаемые для G05 2019 (BDC_G05, FLM02X), отметки «горит» на странице Lights — образец. Ogni не связан с BMW AG.</p>
+  <p class="foot">Демо собрано по коду Ogni 0.5.0: те же эффекты, проверки и команды. В машине 0.5.0 ещё не проверяли; какой светодиод фары дальний (в демо 4-й), узнаётся на самой машине. Блоки машины в демо — ожидаемые для G05 2019 (BDC_G05, FLM02X), отметки «горит» на странице Lights — образец. Ogni не связан с BMW AG.</p>
 </section>
 
 <script>
@@ -237,10 +237,10 @@ const FLASH = ['fn.high','fn.fog','fn.low'], FRONT = ['fn.high','fn.low','fn.drl
 const FLASH_MS = 100, RAPID_MS = 70;
 const dark = (ms, side) => (side ? { on: [], ms, side } : { on: [], ms });
 const scaled = (fr, sp) => fr.map((f) => { const ms = Math.max(200, Math.round(f.ms * (SPEED[sp] || 1))), o = { on: f.on.filter(Boolean), ms }; if (f.flash) o.flash = Math.min(f.flash, ms); if (f.side) o.side = f.side; return o; });
-/* a strobe flash: the body controller lights it `flash` ms; side: the high beam on that side only, the other headlamp held */
+/* a strobe flash: the body controller lights it `flash` ms; side: the high beam on that side only, by that headlamp's own LED */
 const flash = (id, side, ms, len) => { const f = { on: [id], ms: ms || 200, flash: len || FLASH_MS }; if (side && id === 'fn.high') f.side = side; return f; };
 const burst = (o, id, side, n, pause) => { for (let i = 0; i < n; i++) o.push(flash(id, side)); o.push(dark(pause, id === 'fn.high' ? (side === 'L' ? 'R' : 'L') : null)); };
-const sidesHow = (h) => (h ? 'high beam, the low beam stays on' : 'both sides at once on this car (its headlamps cannot hold a side)');
+const sidesHow = (h) => (h ? 'high beam, the low beam stays on' : 'both sides at once (no side of its own here)');
 const chans = (r, s) => Object.keys(r).filter((id) => r[id].kind === 'flm' && r[id].addr === (s === 'L' ? 0x43 : 0x44) && r[id].item > 0).sort((a, b) => r[a].item - r[b].item);
 const sweepOrder = (r) => { const l = chans(r, 'L'), rr = chans(r, 'R');
   return (l.length ? l : [first(r, ['fn.cornerLeft']), first(r, ['flm.L.0','fn.indLeft'])].filter(Boolean)).concat([first(r, ['fn.fog','fn.high'])].filter(Boolean),
@@ -249,27 +249,31 @@ let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return see
 const needFlash = (r) => first(r, FLASH) ? null : 'needs the high beam, fog or low beam';
 const needHF = (r) => has(r, 'fn.high') && has(r, 'fn.fog') ? null : 'needs the high beam and the fog lights';
 const FX = [
-  ['police','Police', (r, h) => 'Three flashes left, three right: ' + sidesHow(h), needFlash, (r) => { const b = first(r, FLASH), o = []; burst(o, b, 'L', 3, 300); burst(o, b, 'R', 3, 300); return o; }],
+  ['police','Police', (r, h) => 'Two flashes left, two right: ' + sidesHow(h), needFlash, (r) => { const b = first(r, FLASH), o = []; burst(o, b, 'L', 2, 300); burst(o, b, 'R', 2, 300); return o; }, true],
   ['strobe','Strobe', () => 'Four quick white flashes, a pause', needFlash, (r) => { const f = first(r, FLASH), o = []; for (let i = 0; i < 4; i++) o.push(flash(f)); o.push(dark(700)); return o; }],
   ['rapid','Rapid strobe', () => 'Flash after flash, as fast as the car takes them', needFlash, (r) => [flash(first(r, FLASH), null, 200, RAPID_MS)]],
-  ['double','Double flash', (r, h) => 'Two flashes left, two right: ' + sidesHow(h), needFlash, (r) => { const b = first(r, FLASH), o = []; burst(o, b, 'L', 2, 450); burst(o, b, 'R', 2, 450); return o; }],
+  ['triple','Triple flash', (r, h) => 'Three flashes left, three right: ' + sidesHow(h), needFlash, (r) => { const b = first(r, FLASH), o = []; burst(o, b, 'L', 3, 300); burst(o, b, 'R', 3, 300); return o; }, true],
   ['wigwag','Wig-wag', (r, h) => (h ? 'High beam left, then right, in turn' : 'High beam and fog lights in turn (no side of their own)'), (r) => has(r, 'fn.high') || pair(r, SIDE) ? null : 'needs the high beam or a left and a right lamp',
     (r, h) => (has(r, 'fn.high') && (h || !has(r, 'fn.fog')) ? [flash('fn.high', 'L', 500, 350), flash('fn.high', 'R', 500, 350)] : has(r, 'fn.high') ? [flash('fn.high', null, 400, 300), flash('fn.fog', null, 400, 300)] : (() => { const p = pair(r, SIDE); return [{ on: [p.L], ms: 400 }, { on: [p.R], ms: 400 }]; })())],
   ['updown','High and fog', () => 'High beam, then the fog lights, quick', needHF, () => [flash('fn.high', null, 250, 150), flash('fn.fog', null, 250, 150)]],
-  ['escort','Police + fog', () => 'Three left, three right, then the fog lights twice', needHF, () => { const o = []; burst(o, 'fn.high', 'L', 3, 250); for (let i = 0; i < 3; i++) o.push(flash('fn.high', 'R')); o.push(dark(250), flash('fn.fog', null, 250, 150), flash('fn.fog', null, 250, 150), dark(400, 'L')); return o; }],
+  ['escort','Police + fog', () => 'Two left, two right, then the fog lights twice', needHF, () => { const o = []; burst(o, 'fn.high', 'L', 2, 250); for (let i = 0; i < 2; i++) o.push(flash('fn.high', 'R')); o.push(dark(250), flash('fn.fog', null, 250, 150), flash('fn.fog', null, 250, 150), dark(400, 'L')); return o; }, true],
   ['heartbeat','Heartbeat', () => 'Lub-dub, on the high beam', (r) => first(r, BEAT) ? null : 'needs the high beam, fog or brake lights', (r) => { const b = first(r, BEAT); return [flash(b, null, 250, 120), flash(b, null, 300, 180), dark(900)]; }],
   ['dance','Indicator dance', () => 'Indicators left, right, both', (r) => pair(r, [['fn.indLeft','fn.indRight']]) ? null : 'needs both indicators', (r) => { const b = has(r, 'fn.hazard') ? ['fn.hazard'] : ['fn.indLeft','fn.indRight']; return [{ on: ['fn.indLeft'], ms: 300 }, dark(200), { on: ['fn.indRight'], ms: 300 }, dark(200), { on: b, ms: 300 }, dark(200), { on: b, ms: 300 }, dark(500)]; }],
   ['wave','Front to rear', () => 'A wave from the headlights to the tail', (r) => first(r, FRONT) && first(r, REAR) ? null : 'needs a front and a rear lamp', (r) => { const sd = pair(r, SIDE), mid = has(r, 'fn.hazard') ? ['fn.hazard'] : sd ? [sd.L, sd.R] : []; const o = [{ on: [first(r, FRONT)], ms: 380 }]; if (mid.length) o.push({ on: mid, ms: 380 }); o.push({ on: [first(r, REAR)], ms: 380 }); if (has(r, 'fn.reverse') && first(r, REAR) !== 'fn.reverse') o.push({ on: ['fn.reverse'], ms: 380 }); o.push(dark(500)); return o; }],
   ['sweep','Sweep', () => 'A light running across the front and back', (r) => sweepOrder(r).length >= 3 ? null : 'needs three front lamps', (r) => { const o = sweepOrder(r); return o.concat(o.slice(1, -1).reverse()).map((id) => ({ on: [id], ms: 260 })); }],
   ['sparkle','Sparkle', () => 'One lamp at a time, at random', (r) => Object.keys(r).length >= 3 ? null : 'needs three lamps', (r) => { const ids = Object.keys(r), o = []; seed = 7; let last = null; for (let i = 0; i < 24; i++) { let id = ids[Math.floor(rnd() * ids.length) % ids.length]; if (id === last && ids.length > 1) id = ids[(ids.indexOf(id) + 1) % ids.length]; o.push({ on: [id], ms: 250 }, dark(200)); last = id; } return o; }],
-].map((e) => ({ id: e[0], name: e[1], blurbFor: e[2], needs: e[3], build: e[4] }));
-/* the headlamps held a side at a time (FLM01 / FLE headlamps; the simulator's switch): parked shows only */
+].map((e) => ({ id: e[0], name: e[1], blurbFor: e[2], needs: e[3], build: e[4], low: !!e[5] }));
+/* a side of its own for the high beam, by that headlamp's own LED (the simulator's switch): parked shows only */
 const holdOn = (m, r) => st.hold && m === 'park' && !!r['fn.high'];
 const litOf = (f, h) => f.on.map((id) => (h && f.side && id === 'fn.high' ? id + '@' + f.side : id));
-const framesOf = (fx, r, h) => scaled(fx.build(r, h), st.speed);
+/* a side's LED flash takes two requests (on, stop) of about 200 ms: lit about 280 ms, the next one 480 ms later */
+const framesOf = (fx, r, h) => scaled(fx.build(r, h), st.speed).map((f) => (h && f.side && f.on.length ? Object.assign({}, f, { ms: Math.max(480, f.ms), flash: Math.max(280, f.flash) }) : f));
+/* the low beam kept on under the show (parked) */
+const lowOf = (fx, r, m) => (fx.low && m === 'park' && r['fn.low'] && r['fn.high'] ? r['fn.low'] : null);
+const HIGH_LED = 4;
 
 /* sample: what the owner marked after the lamp tests */
-const st = { tab: 0, effect: 'police', speed: 'normal', seconds: 15, pwm: 60, running: null, lit: new Set(), note: 'Ready', kind: 'dim', hold: true,
+const st = { tab: 0, effect: 'police', speed: 'normal', seconds: 15, pwm: 60, running: null, lit: new Set(), note: 'Ready', kind: 'dim', hold: true, found: false, whole: false,
   gear: 'P', kmh: 0, allow: true, track: false, accepted: false, link: true, stop: false, restUntil: 0, sel: 3, ask: null,
   res: { 'fn.high': 'seen', 'fn.fog': 'seen', 'fn.cornerLeft': 'seen', 'flm.L.0': 'seen', 'flm.R.0': 'seen', 'flm.L.1': 'seen', 'fn.rearFog': 'none' },
   wl: { read: false, speed: 1, peak: 100, mirror: false, out: null }, log: [] };
@@ -312,13 +316,25 @@ async function play() {
   const h = holdOn(m, r), frames = framesOf(fx, r, h), ids = [];
   frames.forEach((f) => f.on.forEach((id) => { if (ids.indexOf(id) < 0) ids.push(id); }));
   const addrs = []; ids.forEach((id) => { if (addrs.indexOf(BY[id].addr) < 0) addrs.push(BY[id].addr); });
-  const sides = h && frames.some((f) => f.side), SA = { L: 0x43, R: 0x44 }, AS_READ = '00 00 00 00 32 50 00 00 1E 14 00 00 00 00 00 00 00 00 00 00 0C 64 00 00';
+  const sides = h && frames.some((f) => f.side), SA = { L: 0x43, R: 0x44 }, low = lowOf(fx, r, m);
+  const whole = st.whole && r['flm.L.0'] && r['flm.R.0'], LED = whole ? 0 : HIGH_LED;
+  const ledsRead = (hi) => '62 D6 DB 00 00 00 00 00 50 03 8E 09 01 00 00 00 00 00 ' + (hi ? '64 03 E8 09 01' : '00 00 00 00 00') + ' … (75 bytes)';
   if (sides) [0x43, 0x44].forEach((a) => { if (addrs.indexOf(a) < 0) addrs.push(a); });
   st.running = 'show'; st.stop = false; st.runMode = m; t0 = performance.now(); st.log = [];
   say(fx.name + ' on' + (m === 'track' ? ' (track mode)' : ''), 'ok'); render();
   addrs.forEach((a) => send(a, '10 03', '50 03 00 32 01 F4'));
-  if (sides) [0x43, 0x44].forEach((a) => send(a, '22 D6 67', '62 D6 67 ' + AS_READ));
-  const start = Date.now(), hold = {}, used = {}; let prev = [], step = 0, end = null, held = null;
+  const start = Date.now(), hold = {}, used = {}; let prev = [], step = 0, end = null, lowUntil = 0;
+  const keepLow = (left) => { if (!low || lowUntil - Date.now() > left) return; send(0x40, onReq(low, 2000), '6E D5 42'); used[low.id] = low; lowUntil = Date.now() + 2000; };
+  const under = (ids) => new Set((low ? [low.id] : []).concat(ids));
+  keepLow(0);
+  if (sides && !whole && !st.found) {
+    // the first strobe: the high beam lit for a moment, the headlamps' LEDs read before and with it
+    say(fx.name + ": finding the high beam's LEDs (the high beam lights for a moment)..."); st.lit = under([]); render(); paintLamps();
+    [0x43, 0x44].forEach((a) => send(a, '22 D6 DB', ledsRead(false))); await sleep(400);
+    send(0x40, onReq(BY['fn.high'], 2000), '6E D5 42'); used['fn.high'] = BY['fn.high']; st.lit = under(['fn.high']); paintLamps(); await sleep(700);
+    [0x43, 0x44].forEach((a) => send(a, '22 D6 DB', ledsRead(true))); send(0x40, offReq(BY['fn.high']), '6E D5 42'); st.lit = under([]); paintLamps(); await sleep(400);
+    st.found = true; say(fx.name + ' on', 'ok'); render();
+  }
   while (true) {
     const g = why(m);
     if (st.stop) { end = [fx.name + ': stopped', 'dim']; break; }
@@ -327,18 +343,21 @@ async function play() {
     const f = frames[step % frames.length], want = [], per = {};
     f.on.forEach((id) => { const l = r[id]; if (!l) return; if (l.kind === 'flm') { if (per[l.addr]) return; per[l.addr] = 1; } want.push(l); });
     const wid = want.map((l) => l.id), now = Date.now();
-    if (sides) {
-      // the other side's headlamp held as read (its low beam on), so the high beam flashes on this side only
-      const to = f.side ? (f.side === 'L' ? 'R' : 'L') : wid.indexOf('fn.high') >= 0 ? null : held;
-      if (to !== held) { if (held) send(SA[held], '31 02 30 00', '71 02 30 00'); held = to; if (to) send(SA[to], '31 01 30 00 ' + AS_READ, '71 01 30 00'); }
+    keepLow(f.on.length ? 600 : 1200);
+    if (sides && f.side && wid.indexOf('fn.high') >= 0) {
+      // that side's own high beam LED: on, then its stop
+      const a = SA[f.side], q = 'flm.' + f.side + '.' + LED;
+      send(a, '31 01 A5 4B ' + hex(LED) + ' ' + (LED ? '64' : hex(st.pwm)) + ' 01', '71 01 A5 4B'); used[q] = BY[q];
+      st.lit = under(litOf({ on: wid, side: f.side }, true)); paintLamps(); step++; prev = [];
+      await sleep(f.flash); send(a, '31 02 A5 4B', '71 02 A5 4B'); st.lit = under([]); paintLamps(); await sleep(f.ms - f.flash);
+      continue;
     }
     prev.forEach((id) => { const l = r[id]; if (wid.indexOf(id) >= 0 || l.kind === 'fn' || (hold[id] || 0) <= now) return; send(l.addr, offReq(l), '71 02 A5 4B'); hold[id] = 0; });
     want.forEach((l) => { if (l.kind !== 'fn' && (hold[l.id] || 0) >= now + f.ms + 100) return; send(l.addr, onReq(l, l.kind === 'fn' && f.flash ? f.flash : f.ms), onRes(l)); used[l.id] = l; if (l.kind !== 'fn') hold[l.id] = now + Math.max(1, Math.ceil(f.ms / 1000)) * 1000; });
-    st.lit = new Set(litOf({ on: wid, side: f.side }, sides)); paintLamps(); prev = wid; step++;
-    if (f.flash && wid.length) { await sleep(f.flash); st.lit = new Set(); paintLamps(); await sleep(f.ms - f.flash); }
+    st.lit = under(litOf({ on: wid, side: f.side }, sides)); paintLamps(); prev = wid; step++;
+    if (f.flash && wid.length) { await sleep(f.flash); st.lit = under([]); paintLamps(); await sleep(f.ms - f.flash); }
     else await sleep(f.ms);
   }
-  if (held) send(SA[held], '31 02 30 00', '71 02 30 00');
   Object.keys(used).forEach((id) => { const l = used[id]; send(l.addr, offReq(l), l.kind === 'fn' ? '6E D5 42' : '71 02 A5 4B'); });
   addrs.forEach((a) => send(a, '10 01', '50 01 00 32 01 F4'));
   const ran = Date.now() - start;
@@ -389,14 +408,15 @@ let litShown = '';
 function paintLamps(set) {
   const lit = set || st.lit, key = Array.from(lit).sort().join(',');
   if (key === litShown) return; litShown = key;
-  // 'fn.high@L': that lamp on one side only (the other headlamp held)
+  // 'fn.high@L': that lamp on one side only
   document.querySelectorAll('.lamp').forEach((g) => { const id = g.dataset.id, all = lit.has(id);
     g.classList.toggle('on', all);
     g.querySelectorAll('.spot').forEach((sp) => sp.classList.toggle('on', !all && lit.has(id + '@' + sp.dataset.side))); });
-  const sides = { L: false, R: false };
+  const sides = { L: 0, R: 0 };
   Array.from(lit).forEach((k) => { const id = k.split('@')[0], sd = k.split('@')[1]; if (!BY[id] || BY[id].zone !== 'front') return;
-    if (sd) sides[sd] = true; else BY[id].spots.forEach((p) => { sides[p[0] < .5 ? 'L' : 'R'] = true; }); });
-  document.querySelectorAll('.beam').forEach((b) => b.classList.toggle('on', sides[b.dataset.side]));
+    const far = id === 'fn.high' || BY[id].kind === 'flm' ? 2 : 1, up = (q) => { sides[q] = Math.max(sides[q], far); };
+    if (sd) up(sd); else BY[id].spots.forEach((p) => up(p[0] < .5 ? 'L' : 'R')); });
+  document.querySelectorAll('.beam').forEach((b) => { b.classList.toggle('on', sides[b.dataset.side] > 0); b.classList.toggle('hi', sides[b.dataset.side] > 1); });
 }
 
 /* welcome light: sample curves, the format of the headlamps' records 3009 / 300A */
@@ -479,14 +499,16 @@ function pCar() {
   return '<div class="card"><h3>May Ogni light the lamps?' + (m === 'track' ? ' (track mode)' : '') + '</h3>' + checks.map((c) => '<div class="chk"><span class="dot' + (c[1] ? ' ok' : '') + '"></span>' + c[0] + '</div>').join('') +
     '<p style="color:var(--dim);margin-top:14px">Speed ' + st.kmh + ' km/h · selector ' + st.gear + '</p></div>' +
     '<div class="card"><h3>Light units</h3>' + [['BDC_G05', '40', 'driven on a car before'], ['FLM02X_L', '43', 'from BMW data'], ['FLM02X_R', '44', 'from BMW data']].map((u) => '<div class="chk"><b>' + u[0] + '</b><span style="color:var(--dim);font-size:15px">0x' + u[1] + ' · ' + u[2] + '</span></div>').join('') +
+    '<p style="font-size:15px;margin:10px 0 0;color:' + (st.hold ? 'var(--ok)' : 'var(--dim)') + '">Headlamps FLM02X: ' + (!st.hold ? 'both sides, no high beam LED found' : 'a side at a time' + (st.whole ? ', every LED' : st.found ? ', LED 4 / 4' : ' (LED not found yet)')) + '</p>' +
     '<p style="color:var(--dim);font-size:14px">Sample: the units expected on a 2019 G05. The car itself has not been scanned yet.</p><button class="btn" style="width:100%" data-act="scan">Scan again (reads only)</button></div>';
 }
 function pSettings() {
   const row = (k, on, label, sub, cls) => '<button class="sw' + (on ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-act="tog" data-k="' + k + '"><span>' + label + '<small>' + sub + '</small></span><span class="knob"></span></button>';
-  return '<div class="card"><h3>Settings</h3><p style="color:var(--dim);font-size:15px;margin:-6px 0 10px">Version 0.4.2</p>' +
+  return '<div class="card"><h3>Settings</h3><p style="color:var(--dim);font-size:15px;margin:-6px 0 10px">Version 0.5.0</p>' +
     '<div class="sw static"><span style="color:#ff6b6d">Stop all<small>Stops every app\'s work on the car</small></span><span style="color:var(--dim)">›</span></div>' +
     row('allow', st.allow, 'Allow light shows', 'Parked in P on private ground, nobody in front; or track mode on a closed track') +
     row('track', st.track, 'Track mode', 'Shows while driving, closed tracks only, never public roads. Off at every start of Ogni; asks for the disclaimer on Show.', 'trk') +
+    row('whole', st.whole, 'Strobes: flash a side with its whole headlamp', 'Not its high beam LED (FLM02 headlamps; first mark both "every LED" lights Lit)') +
     [['Colour theme', 'M Tricolour'], ['Screen layout', 'Full screen'], ['Renderer', 'GPU 60 fps if installed (default)'], ['QR log for phone', 'The log as codes a phone camera reads and copies'], ['Settings history', 'Changes kept'], ['QR log', 'The app\'s log as codes to photograph']].map((x) => '<div class="sw static"><span>' + x[0] + '<small>' + x[1] + '</small></span><span style="color:var(--dim)">›</span></div>').join('') +
     '<p style="color:var(--dim);font-size:14px;margin:12px 0 0">On the car Ogni draws this list itself when it runs on the GPU renderer; otherwise iDrive shows its own list, without the version line and QR log for phone.</p></div>';
 }
@@ -540,6 +562,7 @@ function act(a, el) {
   }
   else if (a === 'tog') {
     const k = el.dataset.k;
+    if (k === 'whole') st.whole = !st.whole;
     if (k === 'allow') { st.allow = !st.allow; $('allow').checked = st.allow; }
     if (k === 'track') { st.track = !st.track; st.accepted = false; $('track').checked = st.track; if (!st.track && st.runMode === 'track') st.stop = true; if (st.track) st.tab = 0; }
   }
@@ -556,7 +579,7 @@ function act(a, el) {
   else if (a === 'wset') { const k = el.dataset.k; st.wl[k] = k === 'mirror' ? v === '1' : +v; st.wl.out = null; }
   else if (a === 'wexp') { const b = serialize(view('L')), hx = (arr) => arr.map(hex).join(''); st.wl.out = 'Ogni welcome light export - left headlamp (FLM02X_L)\nNot written by Ogni. Keep your coding backup, then write it with your coding tool.\nRecord 3009 (Staging1_Data, 252 bytes):\n' + hx(b.slice(0, 252)) + '\nRecord 300A (Staging2_Data, 168 bytes):\n' + hx(b.slice(252)); }
   else if (a === 'copy') { try { navigator.clipboard.writeText(st.wl.out).then(() => { el.textContent = 'Copied'; }, () => { el.textContent = 'Copy blocked here'; }); } catch (e) { el.textContent = 'Copy blocked here'; } return; }
-  else if (a === 'scan') { t0 = performance.now(); st.log = []; send(0xDF, '22 F1 50', '40: 0F 26 80 · 43: 0F 26 C8 · 44: 0F 26 D8'); }
+  else if (a === 'scan') { t0 = performance.now(); st.log = []; send(0xDF, '22 F1 50', '40: 0F 26 80 · 43: 0F 26 C8 · 44: 0F 26 D8'); st.found = false; }
   render();
 }
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && !el.disabled) act(el.dataset.act, el); });
@@ -577,8 +600,8 @@ const t00 = performance.now();
 function tick(now) {
   if (!st.running && st.tab === 0 && !reduce && !(st.track && !st.accepted)) {
     const fx = FX.find((e) => e.id === st.effect), r = rigOf(mode());
-    if (!fx.needs(r)) { const h = holdOn(mode(), r), fr = framesOf(fx, r, h), round = fr.reduce((a, f) => a + f.ms, 0); let t = (now - t00) % round, on = new Set();
-      for (const f of fr) { if (t < f.ms) { on = new Set(t < (f.flash || f.ms) ? litOf(f, h) : []); break; } t -= f.ms; } paintLamps(on); }
+    if (!fx.needs(r)) { const h = holdOn(mode(), r), lw = lowOf(fx, r, mode()), fr = framesOf(fx, r, h), round = fr.reduce((a, f) => a + f.ms, 0); let t = (now - t00) % round, on = new Set();
+      for (const f of fr) { if (t < f.ms) { on = new Set(t < (f.flash || f.ms) ? litOf(f, h) : []); break; } t -= f.ms; } if (lw) on.add(lw.id); paintLamps(on); }
     else paintLamps(new Set());
   } else if (!st.running && st.tab === 1) paintLamps(new Set());
   if (st.tab === 2 && st.wl.read) ['L', 'R'].forEach((s) => { const v = view(s), L = len(v), t = (now - t00) % (L + 1500), ph = document.querySelector('.ph[data-side="' + s + '"]'), hl = document.querySelector('.hl[data-side="' + s + '"]');

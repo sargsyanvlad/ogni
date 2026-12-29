@@ -1,6 +1,6 @@
 'use strict';
 // The whole built app in the kit's stub head unit, with a fake TASU behind the kit's real Diag: scan, test two lamps,
-// play a show and stop it, read the welcome light, export it over the phone API. Every request that reaches the fake
+// play a show and stop it, Police a side at a time by the headlamps' own LED, read the welcome light, export it over the phone API. Every request that reaches the fake
 // car is checked against Ogni's own list, and the car's lamps must be given back at the end.
 const assert = require('assert');
 const fs = require('fs');
@@ -34,11 +34,16 @@ test('scan, test, show, stop, welcome read and export, end to end through the ap
     // the fake car behind TASU: every request is logged and must be one of Ogni's
     const car = [], sessions = new Set(), bad = [];
     let onFrame = null;
+    // the headlamps' LEDs (22 D6DB, 15 channels of 5 bytes): channel 4 lights while the body controller's high beam does
+    let highUntil = 0;
+    const leds = () => { const r = []; for (let ch = 1; ch <= 15; ch++) r.push(ch === 4 && Date.now() < highUntil ? 90 : 0, 3, 0xE8, 9, 1); return r; };
     const frame = (ecu, uds) => [0, 0, 0, 0, 0, 0, ecu, 0, 0].concat(uds);
     const answer = (target, sid, d) => {
         if (sid === 0x22 && d[0] === 0xF1 && d[1] === 0x50) return IDS.has(target) ? [0x62, 0xF1, 0x50].concat(IDS.get(target)) : null;
         if (sid === 0x22 && d[0] === 0x30) return [0x62, 0x30, d[1]].concat(d[1] === 0x09 ? welcome.slice(0, 252) : welcome.slice(252));
+        if (sid === 0x22 && d[0] === 0xD6 && d[1] === 0xDB) return [0x62, 0xD6, 0xDB].concat(leds());
         if (sid === 0x22) return [0x62, d[0], d[1], 0, 0];
+        if (sid === 0x2E && d[3] === 0x05 && sessions.has(target)) highUntil = Date.now() + ((d[4] << 8) | d[5]) * 10;
         if (sid === 0x10) { if (d[0] === 0x03) sessions.add(target); else sessions.delete(target); return [0x50, d[0], 0, 0x32, 1, 0xF4]; }
         if (sid === 0x3E) return [0x7E, 0];
         if (sid === 0x2E) return sessions.has(target) ? [0x6E, d[0], d[1]] : [0x7F, 0x2E, 0x7F];
@@ -92,6 +97,20 @@ test('scan, test, show, stop, welcome read and export, end to end through the ap
         await until(() => app.state().running === null, 5000, 'stopped');
         assert.strictEqual(sessions.size, 0, 'every unit left the session: ' + Array.from(sessions).map(C.hex2).join(' '));
         assert.ok(!fs.existsSync(path.join(dataDir, 'run.json')), 'no run marker left');
+        // Police on these FLM02X headlamps: the first strobe finds the high beam's LED and keeps it, then two flashes
+        // left, two right with the low beam on under them
+        assert.deepStrictEqual(app.state().scan.sides, { ok: true, text: 'Headlamps FLM02X: a side at a time (LED not found yet)' });
+        assert.ok(/^Two flashes left, two right: high beam/.test(app.state().effects.find((e) => e.id === 'police').blurb));
+        app.runner.restUntil = 0; car.splice(0);
+        const flashes = () => car.filter((q) => q[1] === 0x31 && q[2] === 0x01);
+        assert.strictEqual((await app.act('start', { effect: 'police', seconds: 15 })).ok, true);
+        await until(() => flashes().length >= 5, 9000, 'five flashes');
+        await app.act('stop', {});
+        await until(() => app.state().running === null, 5000, 'Police stopped');
+        assert.deepStrictEqual(flashes().slice(0, 5).map((q) => q.map(C.hex2).join(' ')), ['43', '43', '44', '44', '43'].map((a) => a + ' 31 01 A5 4B 04 5A 01'));
+        assert.ok(car.some((q) => q[0] === 0x40 && q[1] === 0x2E && q[5] === 0x03 && q[7] === 0xC8), 'the low beam on');
+        assert.strictEqual(app.state().scan.sides.text, 'Headlamps FLM02X: a side at a time, LED 4 / 4');
+        assert.strictEqual(sessions.size, 0, 'every unit left the session after Police');
         // welcome light: reads only, a backup kept, the export over the phone API
         assert.strictEqual((await app.act('welcomeread', {})).ok, true);
         assert.strictEqual(app.state().welcome.L.seqs, 2);
