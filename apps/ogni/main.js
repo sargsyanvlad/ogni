@@ -74,36 +74,48 @@ async function core(bg) {
     relamp();
     const rig = (m) => FX.rigOf(lamps, store.resultMap(), (m || mode()) === 'track');
     /*
-     * How this car's headlamps show the high beam a side at a time (runner.play's o.hold); parked shows only: held (the
-     * scan's hold, FLM01 / FLE), or by their own high beam LED (FLM2 family, catalog.ledSides), found at the first strobe
-     * and kept. null: they cannot.
+     * How this car shows the high beam a side at a time (runner.play's o.hold); parked shows only: the headlamps held (the
+     * scan's hold, FLM01 / FLE), or flashed by their own high beam LED (FLM2 family, catalog.ledSides), found at the first
+     * strobe and kept; or the body controller's output for each side (outs, catalog.outSides), where the headlamps have no
+     * side or theirs fails. Seen beats read: both outputs marked Lit come first, one marked as doing nothing is never
+     * used. null: no side.
      */
+    const dead = (r) => r === 'none' || r === 'noise';
     const holdFor = (m) => {
         if ((m || mode()) !== 'park' || !st.units) return null;
-        if (st.units.hold) return st.units.hold;
-        const s = C.ledSides(st.units.units);
+        const res = store.resultMap(), o = C.outSides(st.units.units), seen = res['out.L'] === 'seen' && res['out.R'] === 'seen';
+        const outs = o && !dead(res['out.L']) && !dead(res['out.R']) && (seen || (!st.units.outRead && !store.outsFailed(o.key))) ? { key: o.key, seen: seen } : null;
+        const s = st.units.hold ? Object.assign({}, st.units.hold) : C.ledSides(st.units.units) || (outs ? { kind: 'out', name: o.name } : null);
         if (!s) return null;
-        const res = store.resultMap(), known = store.leds(s.key);
-        s.skip = Object.keys(res).filter((id) => /^flm\./.test(id) && (res[id] === 'none' || res[id] === 'noise'));
-        s.whole = settings.get('wholelamp') === true;
-        s.leds = known && !known.failed ? C.pickHigh(known.L, known.R, s.skip) : null;
-        s.failed = known && !s.leds ? known.failed || 'its high beam LEDs are marked as doing nothing' : null;
+        if (s.kind === 'flm2') {
+            const known = store.leds(s.key);
+            s.skip = Object.keys(res).filter((id) => /^flm\./.test(id) && dead(res[id]));
+            s.whole = settings.get('wholelamp') === true;
+            s.leds = known && !known.failed ? C.pickHigh(known.L, known.R, s.skip) : null;
+            s.failed = known && !s.leds ? known.failed || 'its high beam LEDs are marked as doing nothing' : null;
+        }
+        s.outs = outs;
+        s.first = !!outs && outs.seen && !(s.whole && res['flm.L.0'] === 'seen' && res['flm.R.0'] === 'seen');
         return s;
     };
     const wholeSeen = (r) => !!(r['flm.L.0'] && r['flm.R.0']);
     /* whether a strobe with this rig shows its sides, as far as is known */
-    const sided = (r, m) => { const h = holdFor(m); return !!h && !!r['fn.high'] && (!h.failed || wholeSeen(r)); };
+    const sided = (r, m) => { const h = holdFor(m); return !!h && !!r['fn.high'] && (!h.failed || !!h.outs || wholeSeen(r)); };
     /* the Car page's line about it: { ok, text } */
     const sidesLine = () => {
         const h = holdFor('park'), r = rig('park');
         if (!h) return { ok: false, text: 'Headlamps: no side of their own (high beam both sides)' };
-        const name = 'Headlamps ' + h.name + ': ';
+        const name = 'Headlamps ' + h.name + ': ', byOuts = 'High beam a side at a time: body controller';
+        if (h.first) return { ok: true, text: byOuts + ', seen lit' };
+        if (h.kind === 'out') return { ok: true, text: byOuts + ' (not seen yet)' };
         if (h.kind !== 'flm2') return { ok: true, text: name + 'high beam a side at a time' };
         if (wholeSeen(r) && (h.whole || h.failed)) return { ok: true, text: name + 'a side at a time, every LED' };
+        if (h.failed && h.outs) return { ok: true, text: byOuts + ' (not seen yet)' };
         if (h.failed) return { ok: false, text: name + 'both sides, no high beam LED found' };
         return { ok: true, text: name + 'a side at a time' + (h.leds ? ', LED ' + h.leds.L.ch + ' / ' + h.leds.R.ch : ' (LED not found yet)') };
     };
     runner.on('leds', (l) => { store.setLeds(Object.assign({ at: Date.now() }, l)); kick(); });
+    runner.on('outs', (o) => { store.setOuts(Object.assign({ at: Date.now() }, o)); kick(); });
     runner.on('tested', (id) => { st.ask = { id: id, label: byId[id] ? byId[id].label : id }; kick(); });
 
     if (bg.onPanic) bg.onPanic((on) => { guard.panic = !!on; if (on) runner.stop(); kick(); });
@@ -207,7 +219,7 @@ async function core(bg) {
             st.scanning = true; kick();
             try {
                 const s = await scan(link, log);
-                if (s.units.length || !st.units) { st.units = s; store.setUnits(s); store.setLeds(null); relamp(); }
+                if (s.units.length || !st.units) { st.units = s; store.setUnits(s); store.setLeds(null); store.setOuts(null); relamp(); }
                 else runner._say('Scan found no light unit: kept the last result', 'warn');
             } catch (e) {
                 runner._say('Scan failed: ' + (e && e.message || e), 'warn');

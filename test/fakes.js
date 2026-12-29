@@ -21,13 +21,15 @@ function clock(start) {
  * o.ids: Map addr -> [3 identity bytes]; o.refuse(addr, sid, data) -> NRC or null; o.cost: ms a request takes.
  * o.leds: { addr: { low: [ch...], high: { ch: pwm } } }: headlamps of the FLM2 family that read their LEDs (22 D6DB, 15
  * channels), the low beam's and the high beam's channels lit while the body controller lights that function.
+ * o.outs: the body controller has its high beam outputs (22 E3B9, 2F E3B5); { deaf: true }: it takes the request and does
+ * nothing. d.out: { 7, 8 } what they do now, d.outLog: [{ el, on, t }]; leaving the session gives them back.
  */
 function diag(o) {
     const opt = o || {}, c = opt.clock;
     const ids = opt.ids || new Map([[0x40, [0x0F, 0x26, 0x80]], [0x43, [0x0F, 0x26, 0xC8]], [0x44, [0x0F, 0x26, 0xD8]]]);
     const until = {}, clk = () => (c ? c.t : Date.now());       // body controller function -> lit until
     const d = {
-        p: {}, available: true, sent: [], until: until,
+        p: {}, available: true, sent: [], until: until, out: { 7: 0, 8: 0 }, outLog: [],
         on() {}, removeListener() {},
         async functional(sid, data) {
             const m = new Map();
@@ -60,8 +62,14 @@ function diag(o) {
                     const pwm = Math.max(on(0x03) && l.low.indexOf(ch) >= 0 ? 80 : 0, on(0x05) && l.high[ch] ? l.high[ch] : 0);
                     r.push(pwm, pwm ? 0x03 : 0, pwm ? 0xE8 : 0, pwm ? 9 : 0, 1);
                 }
+            } else if (sid === 0x22 && opt.outs && target === 0x40 && data[0] === 0xE3 && data[1] === 0xB9) {
+                r = [0x62, 0xE3, 0xB9, 0]; for (let el = 1; el <= 64; el++) r.push(d.out[el] || 0);
             } else if (sid === 0x22) r = [0x62, data[0], data[1], 0, 0, 0];
-            else if (sid === 0x10) r = [0x50, data[0], 0x00, 0x32, 0x01, 0xF4];
+            else if (sid === 0x2F && opt.outs && target === 0x40) {
+                const on = data[2] === 0x03 && data[4] === 1 && !opt.outs.deaf ? 1 : 0;
+                d.out[data[3]] = on; d.outLog.push({ el: data[3], on: on, t: clk() });
+                r = [0x6F, 0xE3, 0xB5, data[2], data[3]];
+            } else if (sid === 0x10) { r = [0x50, data[0], 0x00, 0x32, 0x01, 0xF4]; if (target === 0x40 && data[0] === 0x01) d.out = { 7: 0, 8: 0 }; }
             else if (sid === 0x3E) r = [0x7E, 0x00];
             else if (sid === 0x2E) r = [0x6E, data[0], data[1]];
             else if (sid === 0x31) r = [0x71].concat(data.slice(0, 3));

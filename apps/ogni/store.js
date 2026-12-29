@@ -6,6 +6,7 @@
  *   units.json     { at, units: [{ addr, index, name, ... }], others }    the last scan
  *   leds.json      { key, L: [{ ch, pwm, ma, rise }], R } or { key, failed }: the high beam's LED channels on this car's
  *                  headlamps (key: their identities), as the first strobe found them (runner.js); a new scan forgets them
+ *   outs.json      { key, failed }: the body controller's high beam outputs did not follow (runner.js); forgotten by a new scan
  *   prefs.json     the show picked, speed, length, brightness
  *   run.json       the marker of a run on the car (runner.js); gone once the run gave the lamps back
  *   welcome/       every welcome light read, one file each, never overwritten or deleted by the app
@@ -68,6 +69,10 @@ class Store {
     /** The high beam's LED channels found on these headlamps, or null. */
     leds(key) { const l = this.load('leds.json', null); return l && l.key === key ? l : null; }
     setLeds(l) { if (l) this.save('leds.json', l); else this.remove('leds.json'); }
+
+    /** Why this body controller's high beam outputs are not used, as a show found out; or null. */
+    outsFailed(key) { const o = this.load('outs.json', null); return o && o.key === key ? o.failed || null : null; }
+    setOuts(o) { if (o) this.save('outs.json', o); else this.remove('outs.json'); }
 
     prefs() {
         const p = Object.assign({ effect: 'police', speed: 'normal', seconds: 30, pwm: 60 }, this.load('prefs.json', {}));

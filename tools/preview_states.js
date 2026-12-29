@@ -74,6 +74,11 @@ v = base(0); v.litShow = new Set(['fn.high', 'fn.fog']); v.prefs.effect = 'updow
 shot('2-show-ready', v);
 v = base(1); v.ask = { id: lamps[3].id, label: lamps[3].label }; v.note = 'What did you see? ' + lamps[3].label; v.noteKind = 'ok'; v.litShow = new Set([lamps[3].id]);
 shot('3-lights-ask', v);
+// the body controller's own output for one side, being tested; and a show on those outputs that nobody has seen lit yet
+v = base(1); v.selLamp = 4; v.running = 'test'; v.note = 'Look at the car: ' + lamps[4].label; v.noteKind = 'ok'; v.litShow = new Set([lamps[4].id]);
+shot('3b-lights-output', v);
+v = base(0); v.running = 'show'; v.note = 'Police on · dark? Test High beam left on Lights'; v.noteKind = 'ok'; v.litShow = new Set(['fn.low', 'fn.high@R']);
+shot('1b-show-outputs', v);
 v = base(2);
 v.welcome.sides = { L: { seqs, unit: 'FLM02X_L', at: Date.now() }, R: { seqs: W.transform(seqs, { speed: 0.75 }), unit: 'FLM02X_R', at: Date.now() } };
 v.welcome.view = { L: seqs, R: W.transform(seqs, { speed: 0.75 }) };
