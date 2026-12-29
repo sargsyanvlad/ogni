@@ -73,8 +73,37 @@ async function core(bg) {
     };
     relamp();
     const rig = (m) => FX.rigOf(lamps, store.resultMap(), (m || mode()) === 'track');
-    /* the headlamps can be held a side at a time (scan: catalog HOLD); parked shows only */
-    const holdFor = (m) => ((m || mode()) === 'park' && st.units && st.units.hold ? st.units.hold : null);
+    /*
+     * How this car's headlamps show the high beam a side at a time (runner.play's o.hold); parked shows only: held (the
+     * scan's hold, FLM01 / FLE), or by their own high beam LED (FLM2 family, catalog.ledSides), found at the first strobe
+     * and kept. null: they cannot.
+     */
+    const holdFor = (m) => {
+        if ((m || mode()) !== 'park' || !st.units) return null;
+        if (st.units.hold) return st.units.hold;
+        const s = C.ledSides(st.units.units);
+        if (!s) return null;
+        const res = store.resultMap(), known = store.leds(s.key);
+        s.skip = Object.keys(res).filter((id) => /^flm\./.test(id) && (res[id] === 'none' || res[id] === 'noise'));
+        s.whole = settings.get('wholelamp') === true;
+        s.leds = known && !known.failed ? C.pickHigh(known.L, known.R, s.skip) : null;
+        s.failed = known && !s.leds ? known.failed || 'its high beam LEDs are marked as doing nothing' : null;
+        return s;
+    };
+    const wholeSeen = (r) => !!(r['flm.L.0'] && r['flm.R.0']);
+    /* whether a strobe with this rig shows its sides, as far as is known */
+    const sided = (r, m) => { const h = holdFor(m); return !!h && !!r['fn.high'] && (!h.failed || wholeSeen(r)); };
+    /* the Car page's line about it: { ok, text } */
+    const sidesLine = () => {
+        const h = holdFor('park'), r = rig('park');
+        if (!h) return { ok: false, text: 'Headlamps: no side of their own (high beam both sides)' };
+        const name = 'Headlamps ' + h.name + ': ';
+        if (h.kind !== 'flm2') return { ok: true, text: name + 'high beam a side at a time' };
+        if (wholeSeen(r) && (h.whole || h.failed)) return { ok: true, text: name + 'a side at a time, every LED' };
+        if (h.failed) return { ok: false, text: name + 'both sides, no high beam LED found' };
+        return { ok: true, text: name + 'a side at a time' + (h.leds ? ', LED ' + h.leds.L.ch + ' / ' + h.leds.R.ch : ' (LED not found yet)') };
+    };
+    runner.on('leds', (l) => { store.setLeds(Object.assign({ at: Date.now() }, l)); kick(); });
     runner.on('tested', (id) => { st.ask = { id: id, label: byId[id] ? byId[id].label : id }; kick(); });
 
     if (bg.onPanic) bg.onPanic((on) => { guard.panic = !!on; if (on) runner.stop(); kick(); });
@@ -178,7 +207,7 @@ async function core(bg) {
             st.scanning = true; kick();
             try {
                 const s = await scan(link, log);
-                if (s.units.length || !st.units) { st.units = s; store.setUnits(s); relamp(); }
+                if (s.units.length || !st.units) { st.units = s; store.setUnits(s); store.setLeds(null); relamp(); }
                 else runner._say('Scan found no light unit: kept the last result', 'warn');
             } catch (e) {
                 runner._say('Scan failed: ' + (e && e.message || e), 'warn');
@@ -209,7 +238,7 @@ async function core(bg) {
 
     /* ---------- what the screen and the phone show ---------- */
     function effectsView(r, m) {
-        const hold = !!holdFor(m) && !!r['fn.high'];
+        const hold = sided(r, m);
         return FX.EFFECTS.map((e) => ({ id: e.id, name: e.name, blurb: e.blurbFor && lamps.length ? e.blurbFor(r, hold) : e.blurb,
             why: lamps.length ? e.needs(r) : null }));
     }
@@ -225,7 +254,7 @@ async function core(bg) {
             lamps: lamps.map((l) => ({ id: l.id, label: l.label, unit: l.unit, kind: l.kind, showable: l.showable, result: res[l.id] || null, usable: !!r[l.id] })),
             scan: st.units ? { at: st.units.at, units: st.units.units.map((u) => ({ addr: C.hex2(u.addr), name: u.name, support: u.support })),
                 others: (st.units.others || []).map((u) => ({ addr: C.hex2(u.addr), name: u.name, index: u.index })), fnRead: st.units.fnRead,
-                hold: st.units.hold || null } : null,
+                hold: st.units.hold || null, sides: sidesLine() } : null,
             welcome: ['L', 'R'].reduce((o, s) => {
                 const x = w.sides[s], v = welcomeView(s);
                 if (x) o[s] = x.error ? { error: x.error, unit: x.unit } : { unit: x.unit, seqs: v.length, lengthMs: W.lengthMs(v), when: new Date(x.at).toLocaleTimeString() };
@@ -239,7 +268,7 @@ async function core(bg) {
 
     return {
         store: store, link: link, guard: guard, runner: runner, remote: remote, st: st, act: act, state: state,
-        lamps: () => lamps, rig: rig, holdFor: holdFor, effectsView: effectsView, welcomeView: welcomeView,
+        lamps: () => lamps, rig: rig, holdFor: holdFor, sided: sided, effectsView: effectsView, welcomeView: welcomeView,
         onChange: (fn) => listeners.push(fn), kick: kick,
     };
 }
@@ -257,9 +286,11 @@ mgu.run({
             const lamps = app.lamps().length ? app.lamps() : C.lampsFor(DEMO_UNITS);
             const r = FX.rigOf(lamps, app.store.resultMap(), track), fx = FX.EFFECTS.find((e) => e.id === app.store.prefs().effect);
             if (!fx || fx.needs(r)) return new Set();
-            const hold = !!app.holdFor(track ? 'track' : 'park') && !!r['fn.high'];
+            const hold = app.lamps().length > 0 && app.sided(r, track ? 'track' : 'park');
             const frames = fx.frames(r, { speed: app.store.prefs().speed, rnd: FX.seeded(7), hold: hold }), round = FX.roundMs(frames);
-            return FX.litAt(frames, now % round, hold);
+            const lit = FX.litAt(frames, now % round, hold), low = track ? null : FX.low(fx, r, frames);
+            if (low) lit.add(low.id);
+            return lit;
         }
 
         function view(now) {

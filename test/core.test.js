@@ -27,6 +27,12 @@ const LED_SHORT = { id: 'led2', name: 'LED flashes', needs: () => null,
 const FLM01_IDS = new Map([[0x40, [0x0F, 0x26, 0x80]], [0x43, [0x0F, 0x22, 0x00]], [0x44, [0x0F, 0x22, 0x10]]]);
 const LOW = [[0, 0], [0, 0], [50, 80], [0, 0], [30, 20], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [12, 100], [0, 0]];
 const HELD = { did: 0x67, 0x43: LOW, 0x44: LOW };
+/* FLM02X headlamps that read their LEDs: the low beam on 2 and 7, the high beam on 4 and 9 (and 2, lit already). */
+const LEDS = { 0x43: { low: [2, 7], high: { 2: 80, 4: 100, 9: 60 } }, 0x44: { low: [2, 7], high: { 2: 80, 4: 100, 9: 60 } } };
+const POLICE = FX.EFFECTS.find((e) => e.id === 'police');
+/* A show's flashes as the car sees them, in order: 'L' / 'R' a headlamp's LED, 'B' the body controller's (both sides). */
+const flashes = (sent) => sent.map((q) => (q[1] === 0x31 && q[2] === 0x01 && q[3] === 0xA5 ? (q[0] === 0x43 ? 'L' : 'R')
+    : q[0] === 0x40 && q[1] === 0x2E && q[5] === 0x05 && (q[6] || q[7]) ? 'B' : '')).join('');
 
 test('catalog: every lamp request the builders make is one Ogni permits, on and off', () => {
     const lamps = C.lampsFor(G05);
@@ -81,16 +87,22 @@ test('effects: untested LED channels and rear lights stay out; a function marked
     FX.EFFECTS.forEach((e) => assert.ok(typeof e.needs({}) === 'string', e.id));
 });
 
-test('effects: Police and Double flash: high beam bursts a side at a time, the pause readies the next side; fog without the high beam', () => {
+test('effects: Police (two left, two right) and Triple flash: high beam bursts a side at a time, the pause readies the next side; fog without the high beam', () => {
     const lamps = C.lampsFor(G05), rig = FX.rigOf(lamps, {});
     const lit = (f) => f.map((x) => x.on.join('+') || '-'), sides = (f) => f.map((x) => x.side || '');
     const police = FX.EFFECTS.find((e) => e.id === 'police').frames(rig, { speed: 'normal', hold: true });
-    assert.deepStrictEqual(lit(police), ['fn.high', 'fn.high', 'fn.high', '-', 'fn.high', 'fn.high', 'fn.high', '-']);
-    assert.deepStrictEqual(sides(police), ['L', 'L', 'L', 'R', 'R', 'R', 'R', 'L']);
+    assert.deepStrictEqual(lit(police), ['fn.high', 'fn.high', '-', 'fn.high', 'fn.high', '-']);
+    assert.deepStrictEqual(sides(police), ['L', 'L', 'R', 'R', 'R', 'L']);
     police.filter((f) => f.on.length).forEach((f) => assert.strictEqual(f.flash, FX.FLASH_MS));
-    const double = FX.EFFECTS.find((e) => e.id === 'double').frames(rig, { speed: 'normal', hold: true });
-    assert.deepStrictEqual(lit(double), ['fn.high', 'fn.high', '-', 'fn.high', 'fn.high', '-']);
-    assert.deepStrictEqual(sides(double), ['L', 'L', 'R', 'R', 'R', 'L']);
+    const triple = FX.EFFECTS.find((e) => e.id === 'triple').frames(rig, { speed: 'normal', hold: true });
+    assert.deepStrictEqual(lit(triple), ['fn.high', 'fn.high', 'fn.high', '-', 'fn.high', 'fn.high', 'fn.high', '-']);
+    assert.deepStrictEqual(sides(triple), ['L', 'L', 'L', 'R', 'R', 'R', 'R', 'L']);
+    // the low beam is kept on under them, unless it is what flashes or was marked as doing nothing
+    assert.strictEqual(FX.low(POLICE, rig, police).id, 'fn.low');
+    assert.strictEqual(FX.low(POLICE, FX.rigOf(lamps, { 'fn.low': 'none' }), police), null);
+    assert.strictEqual(FX.low(FX.EFFECTS.find((e) => e.id === 'strobe'), rig, police), null);
+    const lowRig = FX.rigOf(lamps, { 'fn.high': 'none', 'fn.fog': 'none' });
+    assert.strictEqual(FX.low(POLICE, lowRig, POLICE.frames(lowRig, {})), null);
     // the high beam marked "nothing": the fog lights, both sides (a held headlamp has nothing to do with them)
     const fog = FX.EFFECTS.find((e) => e.id === 'police').frames(FX.rigOf(lamps, { 'fn.high': 'none' }), { speed: 'normal', hold: true });
     assert.ok(fog.every((f) => !f.side) && fog.some((f) => f.on[0] === 'fn.fog'));
@@ -106,9 +118,9 @@ test('effects: Police and Double flash: high beam bursts a side at a time, the p
     assert.deepStrictEqual(sides(ww.frames(rig, { hold: true })), ['L', 'R']);
     assert.deepStrictEqual(lit(ww.frames(rig, { hold: false })), ['fn.high', 'fn.fog']);
     // track mode: track lamps only, never a side (the headlamps are never held while driving)
-    const track = FX.EFFECTS.find((e) => e.id === 'double').frames(FX.rigOf(lamps, allSeen(lamps), true), { speed: 'fast' });
+    const track = FX.EFFECTS.find((e) => e.id === 'triple').frames(FX.rigOf(lamps, allSeen(lamps), true), { speed: 'fast' });
     assert.ok(track.every((x) => x.on.every((id) => C.TRACK_LAMPS.indexOf(id) >= 0)) && track.every((x) => x.ms >= FX.MIN_MS));
-    assert.deepStrictEqual(FX.EFFECTS.map((e) => e.id), ['police', 'strobe', 'rapid', 'double', 'wigwag', 'updown', 'escort', 'heartbeat', 'dance', 'wave', 'sweep', 'sparkle']);
+    assert.deepStrictEqual(FX.EFFECTS.map((e) => e.id), ['police', 'strobe', 'rapid', 'triple', 'wigwag', 'updown', 'escort', 'heartbeat', 'dance', 'wave', 'sweep', 'sparkle']);
 });
 
 test('catalog: a headlamp held at its own lights: FLM01 / FLE reads and 31 01 3000 within the described currents only', () => {
@@ -142,20 +154,22 @@ test('scan: FLM01 headlamps that read their channels are held a side at a time; 
     assert.strictEqual(s2.hold, null);
 });
 
-test('runner: Police with held headlamps: the other side held as read, three flashes, the next side readied in the pause', async () => {
+test('runner: Police with held headlamps: the low beam on, the other side held as read, two flashes, the next side readied in the pause', async () => {
     const x = rigAndRunner({ ids: FLM01_IDS, channels: HELD }), frames = [];
     const rig = FX.rigOf(C.lampsFor([C.unitFor(0x40, '0F2680')]), {});
     x.r.on('frame', (ids) => frames.push(ids.join('+')));
     await x.r.play(FX.EFFECTS.find((e) => e.id === 'police'), rig, { seconds: 6, hold: { kind: 'flm01', n: 12 } });
     const s = x.d.sent.map(hex), asRead = LOW.map((c) => C.hex2(c[0]) + ' ' + C.hex2(c[1])).join(' ');
-    assert.deepStrictEqual(s.slice(0, 5), ['40 10 03', '43 10 03', '44 10 03', '43 22 D6 67', '44 22 D6 67']);
-    // left first: the right headlamp held as read, then three 100 ms flashes; the pause lets it go and holds the left
-    assert.deepStrictEqual(s.slice(5, 9), ['44 31 01 30 00 ' + asRead, '40 2E D5 42 00 05 00 0A', '40 2E D5 42 00 05 00 0A', '40 2E D5 42 00 05 00 0A']);
-    assert.deepStrictEqual(s.slice(9, 12), ['44 31 02 30 00', '43 31 01 30 00 ' + asRead, '40 2E D5 42 00 05 00 0A']);
+    const LOW_ON = '40 2E D5 42 00 03 00 C8';
+    assert.deepStrictEqual(s.slice(0, 6), ['40 10 03', '43 10 03', '44 10 03', LOW_ON, '43 22 D6 67', '44 22 D6 67']);
+    // left first: the right headlamp held as read, then two 100 ms flashes; the pause lets it go and holds the left
+    const t = s.filter((q) => q !== LOW_ON);
+    assert.deepStrictEqual(t.slice(5, 8), ['44 31 01 30 00 ' + asRead, '40 2E D5 42 00 05 00 0A', '40 2E D5 42 00 05 00 0A']);
+    assert.deepStrictEqual(t.slice(8, 11), ['44 31 02 30 00', '43 31 01 30 00 ' + asRead, '40 2E D5 42 00 05 00 0A']);
     assert.ok(frames.indexOf('fn.high@L') >= 0 && frames.indexOf('fn.high@R') >= 0, frames.join(' '));
     // the end: the held one let go, the high beam off, every session left; all of it Ogni's own
     assert.deepStrictEqual(s.slice(-4).slice(1), ['40 10 01', '43 10 01', '44 10 01']);
-    assert.ok(/^4[34] 31 02 30 00$/.test(s[s.length - 6]) || /^4[34] 31 02 30 00$/.test(s[s.length - 5]), s.slice(-6).join(' | '));
+    assert.ok(s.slice(-7).some((q) => /^4[34] 31 02 30 00$/.test(q)), s.slice(-7).join(' | '));
     x.d.sent.forEach((q) => assert.ok(C.permitted(q[0], q[1], q.slice(2)), hex(q)));
     assert.ok(x.log.lines.some((l) => /show police: .*sides held \(flm01\).*fn\.high \d+ ok/.test(l)), x.log.lines.join('\n'));
     // no hold from the scan: the same Police on the body controller alone, both sides together
@@ -172,6 +186,111 @@ test('runner: Police with held headlamps: the other side held as read, three fla
     const w = rigAndRunner({ ids: FLM01_IDS, channels: HELD });
     await w.r.play(FX.EFFECTS.find((e) => e.id === 'police'), FX.rigOf(C.lampsFor([C.unitFor(0x40, '0F2680')]), {}, true), { mode: 'track', seconds: 4, hold: { kind: 'flm01', n: 12 } });
     assert.ok(w.d.sent.every((q) => q[0] === 0x40), 'track: the body controller only');
+});
+
+test('catalog: the FLM2 family\'s LED reading, and the high beam\'s channels out of two of them', () => {
+    const reading = (o) => { const r = [0x62, 0xD6, 0xDB]; for (let ch = 1; ch <= 15; ch++) { const p = o[ch] || 0; r.push(p, p ? 3 : 0, p ? 0x8E : 0, 9, 1); } return r; };
+    const before = C.ledReading(reading({ 2: 80, 7: 100 })), after = C.ledReading(reading({ 2: 85, 4: 60, 7: 100, 9: 100 }));
+    assert.strictEqual(before.length, 15);
+    assert.deepStrictEqual(before[1], { pwm: 80, ma: 910 });
+    // the low beam's channels are not the high beam's; the one that got brightest comes first
+    assert.deepStrictEqual(C.highLeds(before, after).map((c) => c.ch), [9, 4]);
+    assert.deepStrictEqual(C.highLeds(after, after), []);
+    // a short, odd or refused reply is no reading
+    [[0x62, 0xD6, 0xDB, 0, 0, 0], reading({}).slice(0, -1), [0x7F, 0x22, 0x31], null].forEach((r) => assert.strictEqual(C.ledReading(r), null));
+    const c = (ch, rise) => ({ ch, pwm: rise, ma: 1000, rise });
+    // the channel both sides have; each side's own when they share none; the next one when one was marked as doing nothing
+    assert.deepStrictEqual(C.pickHigh([c(9, 100), c(4, 60)], [c(4, 90), c(11, 80)]), { L: { ch: 4, pwm: 60 }, R: { ch: 4, pwm: 90 } });
+    assert.deepStrictEqual(C.pickHigh([c(9, 100)], [c(4, 90)]), { L: { ch: 9, pwm: 100 }, R: { ch: 4, pwm: 90 } });
+    assert.deepStrictEqual(C.pickHigh([c(9, 100), c(4, 60)], [c(9, 100), c(4, 60)], ['flm.L.9']), { L: { ch: 4, pwm: 60 }, R: { ch: 4, pwm: 60 } });
+    assert.strictEqual(C.pickHigh([c(9, 100)], []), null);
+    // both headlamps of the family, or no sides this way
+    assert.deepStrictEqual(C.ledSides(G05), { kind: 'flm2', name: 'FLM02X', key: '0F26C8/0F26D8' });
+    assert.strictEqual(C.ledSides(G05.slice(0, 2)), null);
+    ['L', 'R'].forEach((s) => assert.ok(C.permitted(C.FLM[s], 0x22, C.LED_READ)));
+});
+
+test('runner: Police on FLM02 headlamps: finds the high beam\'s LED, then low beam on, two flashes left, two right, one side at a time', async () => {
+    const x = rigAndRunner({ leds: LEDS }), rig = FX.rigOf(x.lamps, {}), frames = [], found = [];
+    assert.ok(!rig['flm.L.4'], 'no LED channel was tested by hand');
+    x.r.on('frame', (ids) => frames.push(ids.join('+'))); x.r.on('leds', (l) => found.push(l));
+    const sides = C.ledSides(G05), at = [], physical = x.d.physical;
+    x.d.physical = function (target, sid, data) { at.push({ t: x.c.t, target, sid, data }); return physical.apply(this, arguments); };
+    await x.r.play(POLICE, rig, { seconds: 10, hold: sides });
+    const s = x.d.sent.map(hex);
+    // both headlamps read, the high beam lit for the second reading only, then never again: the LEDs flash
+    assert.deepStrictEqual(s.filter((q) => /^4[34] 22 /.test(q)), ['43 22 D6 DB', '44 22 D6 DB', '43 22 D6 DB', '44 22 D6 DB']);
+    assert.strictEqual(found.length, 1);
+    assert.strictEqual(found[0].key, '0F26C8/0F26D8');
+    assert.deepStrictEqual(found[0].L.map((c) => c.ch), [4, 9], 'the strongest first, the low beam\'s own not among them');
+    assert.strictEqual(s.filter((q) => q === '40 2E D5 42 00 05 00 C8').length, 1);
+    assert.ok(!s.some((q) => q === '40 2E D5 42 00 05 00 0A'), 'no flash on both sides');
+    const f = flashes(x.d.sent).replace('B', '');
+    assert.ok(f.length >= 10 && 'LLRR'.repeat(10).indexOf(f) === 0, f);
+    // each flash: that one channel, as bright as the high beam had it, 1 s at most in the headlamp, and its stop next
+    s.forEach((q, i) => { if (/ 31 01 A5 4B/.test(q)) { assert.ok(/^4[34] 31 01 A5 4B 04 64 01$/.test(q), q); assert.strictEqual(s.slice(i + 1).find((z) => z.slice(0, 2) === q.slice(0, 2)), q.slice(0, 2) + ' 31 02 A5 4B'); } });
+    // the low beam never runs out from the first flash to the end
+    const low = at.filter((q) => q.target === 0x40 && q.sid === 0x2E && q.data[3] === 0x03);
+    assert.ok(low.length >= 4 && low.slice(1, -1).every((q, i) => q.t - low[i].t < 2000), low.map((q) => q.t - low[0].t).join(' '));
+    assert.strictEqual(low[low.length - 1].data[5], 0, 'off at the end');
+    // a flash is short: from its request to its stop
+    const on = at.filter((q) => q.sid === 0x31), lens = on.filter((q) => q.data[0] === 0x01).map((q) => on[on.indexOf(q) + 1].t - q.t);
+    assert.ok(lens.every((n) => n >= 200 && n <= 350), lens.join(' '));
+    assert.ok(frames.indexOf('fn.high@L') >= 0 && frames.indexOf('fn.high@R') >= 0 && frames.indexOf('fn.high') < 0);
+    assert.deepStrictEqual(s.slice(-3), ['40 10 01', '43 10 01', '44 10 01']);
+    x.d.sent.forEach((q) => assert.ok(C.permitted(q[0], q[1], q.slice(2)), hex(q)));
+    assert.ok(x.log.lines.some((l) => /show police: .*sides by LED \(FLM02X, left 4, right 4\)/.test(l)), x.log.lines.join('\n'));
+    // known already: no search, straight to the flashes
+    const y = rigAndRunner({ leds: LEDS });
+    await y.r.play(POLICE, rig, { seconds: 4, hold: Object.assign({ leds: C.pickHigh(found[0].L, found[0].R, ['flm.L.4']) }, sides) });
+    assert.ok(!y.d.sent.some((q) => q[1] === 0x22) && /^LLRR/.test(flashes(y.d.sent)), flashes(y.d.sent));
+    assert.ok(y.d.sent.map(hex).indexOf('43 31 01 A5 4B 09 3C 01') >= 0, 'the next one, 60 % as read');
+    // a slow transport: the order and the low beam hold there too
+    const z = rigAndRunner({ leds: LEDS, cost: 400 });
+    await z.r.play(POLICE, rig, { seconds: 12, hold: Object.assign({ leds: { L: { ch: 4, pwm: 100 }, R: { ch: 4, pwm: 100 } } }, sides) });
+    assert.ok('LLRR'.repeat(10).indexOf(flashes(z.d.sent)) === 0, flashes(z.d.sent));
+});
+
+test('runner: FLM02 headlamps without a side: both flash together, and why; the whole headlamps once seen lit; never in track mode', async () => {
+    const sides = C.ledSides(G05), both = (d) => /^B+$/.test(flashes(d.sent));
+    // the LEDs do not read
+    const a = rigAndRunner(), rig = FX.rigOf(a.lamps, {}), said = [];
+    a.r.on('leds', (l) => said.push(l)); await a.r.play(POLICE, rig, { seconds: 5, hold: sides });
+    assert.ok(both(a.d) && /did not read/.test(said[0].failed), JSON.stringify(said));
+    assert.ok(a.log.lines.some((l) => /both sides flash together/.test(l)));
+    // no LED gets brighter (the high beam on already)
+    const dark = { low: [2], high: {} }, b = rigAndRunner({ leds: { 0x43: dark, 0x44: dark } }), sb = [];
+    b.r.on('leds', (l) => sb.push(l)); await b.r.play(POLICE, rig, { seconds: 5, hold: sides });
+    assert.ok(both(b.d) && /on already/.test(sb[0].failed));
+    // the headlamp refuses its channel: the show goes on, both sides, asked once
+    const c = rigAndRunner({ leds: LEDS, refuse: (t, sid, d) => (sid === 0x31 && d[0] === 0x01 ? 0x22 : null) });
+    await c.r.play(POLICE, rig, { seconds: 6, hold: sides });
+    assert.strictEqual(c.d.sent.filter((q) => q[1] === 0x31 && q[2] === 0x01).length, 1);
+    assert.ok(/^BLB{4,}$/.test(flashes(c.d.sent)), flashes(c.d.sent));
+    assert.ok(/done/.test(c.r.note), c.r.note);
+    // both whole headlamps seen lit: they stand in when no LED was found, and always when asked for (whole)
+    const seen = FX.rigOf(a.lamps, { 'flm.L.0': 'seen', 'flm.R.0': 'seen' });
+    const e = rigAndRunner({ leds: { 0x43: dark, 0x44: dark } });
+    await e.r.play(POLICE, seen, { seconds: 6, pwm: 60, hold: sides });
+    assert.ok(/^BLLRR/.test(flashes(e.d.sent)) && e.d.sent.map(hex).indexOf('43 31 01 A5 4B 00 3C 01') >= 0);
+    const w = rigAndRunner({ leds: LEDS });
+    await w.r.play(POLICE, seen, { seconds: 6, hold: Object.assign({ whole: true }, sides) });
+    assert.ok(/^LLRR/.test(flashes(w.d.sent)) && !w.d.sent.some((q) => q[1] === 0x22));
+    // the low beam refused: left to the light switch, the flashes go on
+    const l = rigAndRunner({ leds: LEDS, refuse: (t, sid, d) => (t === 0x40 && d[3] === 0x03 && d[5] ? 0x22 : null) });
+    await l.r.play(POLICE, rig, { seconds: 6, hold: sides });
+    assert.ok(/^BLLRR/.test(flashes(l.d.sent)) && l.d.sent.filter((q) => q[1] === 0x2E && q[5] === 0x03 && q[7]).length === 1);
+    // Stop while it looks for the LED: nothing flashes, everything given back
+    const p = rigAndRunner({ leds: LEDS }), sp = [];
+    p.r.on('leds', (x) => sp.push(x));
+    const ph = p.d.physical; p.d.physical = function (t, sid) { if (sid === 0x22) p.r.stop(); return ph.apply(this, arguments); };
+    await p.r.play(POLICE, rig, { seconds: 6, hold: sides });
+    assert.strictEqual(flashes(p.d.sent), ''); assert.strictEqual(sp.length, 0);
+    assert.deepStrictEqual(p.d.sent.map(hex).slice(-3), ['40 10 01', '43 10 01', '44 10 01']);
+    // track mode: the body controller only, no low beam from Ogni
+    const t = rigAndRunner({ leds: LEDS });
+    await t.r.play(POLICE, FX.rigOf(a.lamps, {}, true), { mode: 'track', seconds: 5, hold: sides });
+    assert.ok(t.d.sent.every((q) => q[0] === 0x40) && both(t.d) && !t.d.sent.some((q) => q[1] === 0x2E && q[5] === 0x03));
 });
 
 test('runner: a strobe flash is timed by the body controller: 100 ms lit, the next one a frame later, no extra wait', async () => {
@@ -272,12 +391,12 @@ test('runner: losing P mid-show stops it and still gives everything back', async
     // a held headlamp too: let go, then the session left
     const y = rigAndRunner({ ids: FLM01_IDS, channels: HELD });
     let m = 0;
-    y.g.why = () => (++m > 5 ? 'Select P' : null);
+    y.g.why = () => (++m > 12 ? 'Select P' : null);
     await y.r.play(FX.EFFECTS.find((e) => e.id === 'police'), y.rig, { seconds: 30, hold: { kind: 'flm01', n: 12 } });
     const t = y.d.sent.map(hex);
     assert.ok(/Select P/.test(y.r.note), y.r.note);
-    assert.ok(/^4[34] 31 02 30 00$/.test(t[t.length - 5]), t.slice(-5).join(' | '));
-    assert.deepStrictEqual(t.slice(-4), ['40 2E D5 42 00 05 00 00', '40 10 01', '43 10 01', '44 10 01']);
+    assert.ok(/^4[34] 31 02 30 00$/.test(t[t.length - 6]), t.slice(-6).join(' | '));
+    assert.deepStrictEqual(t.slice(-5), ['40 2E D5 42 00 03 00 00', '40 2E D5 42 00 05 00 00', '40 10 01', '43 10 01', '44 10 01']);
 });
 
 test('runner: a unit refusing a lamp ends the show; a refused session never lights anything', async () => {
@@ -379,6 +498,11 @@ test('store: results, prefs and the marker survive a restart; welcome reads are 
     assert.ok(n1 && n2 && n1 !== n2);
     const b = new Store(dir, log);
     assert.strictEqual(b.resultMap()['fn.high'], 'seen');
+    a.setLeds({ key: 'x/y', L: [{ ch: 4, pwm: 100 }], R: [] });
+    const c = new Store(dir, log);
+    assert.strictEqual(c.leds('x/y').L[0].ch, 4); assert.strictEqual(c.leds('other'), null, 'other headlamps');
+    c.setLeds(null); assert.strictEqual(new Store(dir, log).leds('x/y'), null, 'forgotten');
+    c.setPrefs({ effect: 'double' }); assert.strictEqual(new Store(dir, log).prefs().effect, 'police', 'Double flash is Police now');
     assert.strictEqual(b.prefs().effect, 'police'); assert.strictEqual(b.prefs().pwm, 80); assert.strictEqual(b.prefs().speed, 'normal');
     assert.deepStrictEqual((await b.marker()).addrs, [0x40]);
     assert.strictEqual(b.welcomeReads().length, 2);

@@ -44,7 +44,7 @@ function base(page) {
         lit: [], prefs: { effect: 'police', speed: 'normal', seconds: 30, pwm: 60 }, ask: null, effects,
         lamps, lampList: lamps.map((l) => ({ id: l.id, label: l.label, unit: l.unit, kind: l.kind, showable: l.showable, support: l.support, result: results[l.id] || null })),
         selLamp: 3, scanning: false, testWhy: null, track: { on: false, accepted: false, active: false, lamps: [] }, litShow: new Set(), guardSnap: { speed: 0, stage: 'P', selection: 'P' },
-        scan: { at: Date.now(), units: units.map((u) => ({ addr: C.hex2(u.addr), name: u.name, support: u.support })), others, fnRead: null, hold: HOLD },
+        scan: { at: Date.now(), units: units.map((u) => ({ addr: C.hex2(u.addr), name: u.name, support: u.support })), others, fnRead: null, hold: HOLD, sides: { ok: true, text: 'Headlamps FLM01: high beam a side at a time' } },
         trace: [
             { addr: 0x40, req: '10 03', res: '50 03 00 32 01 F4', ms: 180 }, { addr: 0x43, req: '10 03', res: '50 03 00 32 01 F4', ms: 210 },
             { addr: 0x44, req: '10 03', res: '50 03 00 32 01 F4', ms: 190 }, { addr: 0x43, req: '22 D6 67', res: '62 D6 67 00 00 00 00 32 50 ...', ms: 220 },
@@ -68,7 +68,7 @@ function shot(name, v, now) {
 }
 
 let v = base(0);
-v.running = 'show'; v.note = 'Police on'; v.noteKind = 'ok'; v.litShow = new Set(['fn.high@L']);
+v.running = 'show'; v.note = 'Police on'; v.noteKind = 'ok'; v.litShow = new Set(['fn.low', 'fn.high@L']);
 shot('1-show-running', v);
 v = base(0); v.litShow = new Set(['fn.high', 'fn.fog']); v.prefs.effect = 'updown';
 shot('2-show-ready', v);
