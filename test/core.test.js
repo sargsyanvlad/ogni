@@ -30,6 +30,11 @@ const HELD = { did: 0x67, 0x43: LOW, 0x44: LOW };
 /* FLM02X headlamps that read their LEDs: the low beam on 2 and 7, the high beam on 4 and 9 (and 2, lit already). */
 const LEDS = { 0x43: { low: [2, 7], high: { 2: 80, 4: 100, 9: 60 } }, 0x44: { low: [2, 7], high: { 2: 80, 4: 100, 9: 60 } } };
 const POLICE = FX.EFFECTS.find((e) => e.id === 'police');
+/* The body controller's outputs as main.js hands them in: the only way to a side, or behind / before the headlamps'. */
+const OUTS = (seen) => ({ key: '0F2680', seen: !!seen });
+const BY_OUTS = (seen) => ({ kind: 'out', name: 'BDC_G05', outs: OUTS(seen), first: !!seen });
+/* A show's flashes on those outputs, in order: 'L' / 'R'; 'l' / 'r' given back. */
+const outs = (sent) => sent.filter((q) => q[1] === 0x2F).map((q) => { const s = q[5] === 7 ? 'L' : 'R'; return q[4] === 3 ? s : s.toLowerCase(); }).join('');
 /* A show's flashes as the car sees them, in order: 'L' / 'R' a headlamp's LED, 'B' the body controller's (both sides). */
 const flashes = (sent) => sent.map((q) => (q[1] === 0x31 && q[2] === 0x01 && q[3] === 0xA5 ? (q[0] === 0x43 ? 'L' : 'R')
     : q[0] === 0x40 && q[1] === 0x2E && q[5] === 0x05 && (q[6] || q[7]) ? 'B' : '')).join('');
@@ -47,7 +52,7 @@ test('catalog: every lamp request the builders make is one Ogni permits, on and 
 test('catalog: nothing else is permitted: no coding writes, sessions other than 01/03, resets, security access, other units', () => {
     const no = [
         [0x43, 0x2E, [0x30, 0x09, 1, 2, 3]], [0x43, 0x10, [0x41]], [0x43, 0x10, [0x02]], [0x43, 0x11, [0x01]], [0x43, 0x27, [0x01]],
-        [0x43, 0x31, [0x01, 0x0F, 0x01]], [0x43, 0x28, [0x02, 0x01]], [0x40, 0x2F, [0xE3, 0xB5, 0x03, 0x07, 0x01]], [0x40, 0x14, [0xFF, 0xFF, 0xFF]],
+        [0x43, 0x31, [0x01, 0x0F, 0x01]], [0x43, 0x28, [0x02, 0x01]], [0x40, 0x14, [0xFF, 0xFF, 0xFF]],
         [0x12, 0x10, [0x03]], [0x12, 0x22, [0xF1, 0x90]], [0x40, 0x2E, [0xD5, 0x42, 0x00, 0x05, 0x00, 0xC9]], [0x40, 0x2E, [0xD5, 0x42, 0x00, 0x7A, 0x00, 0x10]],
         [0x43, 0x31, [0x01, 0xA5, 0x4B, 0x01, 0x64, 0xFF]], [0x43, 0x31, [0x01, 0xA5, 0x4B, 0x01, 0x65, 0x01]], [0x17, 0x2E, [0xA8, 0x3B, 0x02, 0xFF]],
         [0x40, 0x22, [0x37, 0xFE]], [0x43, 0x2E, [0x37, 0xFE, 0, 0]], [0xDF, 0x14, [0xFF, 0xFF, 0xFF]],
@@ -56,6 +61,29 @@ test('catalog: nothing else is permitted: no coding writes, sessions other than 
     // reads that are
     assert.ok(C.permitted(0xDF, 0x22, [0xF1, 0x50]));
     assert.ok(C.permitted(0x43, 0x22, [0x30, 0x09]) && C.permitted(0x44, 0x22, [0x30, 0x0A]));
+});
+
+test('catalog: of service 2F only the two high beam outputs, on and given back, and only at the body controller', () => {
+    const all = [];
+    for (let ctl = 0; ctl < 256; ctl++) for (let el = 0; el < 256; el++) for (let v = 0; v < 3; v++) if (C.permitted(0x40, 0x2F, [0xE3, 0xB5, ctl, el, v])) all.push(hex([ctl, el, v]));
+    assert.deepStrictEqual(all, ['00 07 00', '00 08 00', '03 07 01', '03 08 01']);
+    const on = [0xE3, 0xB5, 0x03, 0x07, 0x01];
+    [0x43, 0x44, 0x17, 0x10, 0x12, 0xDF].forEach((a) => assert.ok(!C.permitted(a, 0x2F, on), 'not at ' + C.hex2(a)));
+    [[0xE3, 0xB4, 0x03, 0x07, 0x01], [0x45, 0x01, 0x03, 0x07, 0x01], on.slice(0, 4), on.concat([0]), [0xE3, 0xB5]].forEach((d) => assert.ok(!C.permitted(0x40, 0x2F, d), hex(d)));
+    assert.ok(C.permitted(0x40, 0x22, [0xE3, 0xB9]) && !C.permitted(0x43, 0x22, [0xE3, 0xB9]) && !C.permitted(0x40, 0x22, [0xE3, 0xB5]));
+    // the two lamps: right after the high beam, never an effect's own; only this body controller has them
+    const lamps = C.lampsFor(G05), i = lamps.findIndex((l) => l.id === 'fn.high');
+    assert.deepStrictEqual(lamps.slice(i + 1, i + 3).map((l) => l.id), ['out.L', 'out.R']);
+    assert.deepStrictEqual(C.onRequest(lamps[i + 1], 200, 60), { addr: 0x40, sid: 0x2F, data: on });
+    assert.deepStrictEqual(C.offRequest(lamps[i + 2]), { addr: 0x40, sid: 0x2F, data: [0xE3, 0xB5, 0x00, 0x08, 0x00] });
+    assert.ok(!FX.rigOf(lamps, allSeen(lamps))['out.L'], 'not in a show\'s rig, seen lit or not');
+    assert.deepStrictEqual(C.outSides(G05), { name: 'BDC_G05', key: '0F2680' });
+    const g11 = [C.unitFor(0x40, '0F2050')];
+    assert.ok(C.outSides(g11) === null && !C.lampsFor(g11).some((l) => l.kind === 'out'), 'a BDC_G11 numbers its outputs otherwise');
+    // the reading: 68 bytes, a spare one, then one per output
+    const r = [0x62, 0xE3, 0xB9, 9].concat(Array(64).fill(0)); r[3 + 8] = 1;
+    assert.deepStrictEqual(C.outState(r), { L: 0, R: 1 });
+    [r.slice(0, 47), r.concat([0]), [0x7F, 0x22, 0x31], null].forEach((x) => assert.strictEqual(C.outState(x), null));
 });
 
 test('catalog: a BDC function request is timed in 10 ms steps and never longer than 2 s; LED channels 1..5 s', () => {
@@ -293,6 +321,144 @@ test('runner: FLM02 headlamps without a side: both flash together, and why; the 
     assert.ok(t.d.sent.every((q) => q[0] === 0x40) && both(t.d) && !t.d.sent.some((q) => q[1] === 0x2E && q[5] === 0x03));
 });
 
+test('runner: Police on the body controller\'s outputs: two left, two right over the low beam, each flash given back, the first ones checked', async () => {
+    const x = rigAndRunner({ outs: {} }), rig = FX.rigOf(x.lamps, {}), frames = [], notes = [];
+    x.r.on('frame', (ids) => frames.push(ids.join('+'))); x.r.on('change', () => notes.push(x.r.note));
+    await x.r.play(POLICE, rig, { seconds: 10, hold: BY_OUTS(false) });
+    const s = x.d.sent.map(hex), o = outs(x.d.sent);
+    // every flash is given back before anything else is switched on, two and two, round and round; both once more at the end
+    assert.ok(o.length > 20 && ('LlLlRrRr'.repeat(10) + '').indexOf(o.slice(0, -2)) === 0 && o.slice(-2) === 'lr', o);
+    assert.strictEqual(flashes(x.d.sent), '', 'neither the LEDs nor both sides');
+    assert.ok(x.d.sent.every((q) => q[0] === 0x40), 'the body controller only');
+    // the first flash of each side is read back, once
+    assert.deepStrictEqual(s.filter((q) => / 22 /.test(q)), ['40 22 E3 B9', '40 22 E3 B9']);
+    assert.strictEqual(s.indexOf('40 22 E3 B9'), s.indexOf('40 2F E3 B5 03 07 01') + 1);
+    // how long an output is on: the first of a side (read back) under 0.7 s, the rest under 0.4 s
+    const lit = x.d.outLog.filter((e) => e.on).map((e) => x.d.outLog.find((q) => !q.on && q.el === e.el && q.t > e.t).t - e.t);
+    assert.ok(lit.every((n) => n >= 200 && n <= 700) && lit.filter((n) => n > 400).length <= 2, lit.join(' '));
+    assert.ok(frames.indexOf('fn.high@L') >= 0 && frames.indexOf('fn.high@R') >= 0 && frames.indexOf('fn.high') < 0);
+    assert.ok(s.filter((q) => q === '40 2E D5 42 00 03 00 C8').length >= 4, 'the low beam under it');
+    assert.strictEqual(s[s.length - 1], '40 10 01');
+    assert.deepStrictEqual(x.d.out, { 7: 0, 8: 0 });
+    x.d.sent.forEach((q) => assert.ok(C.permitted(q[0], q[1], q.slice(2)), hex(q)));
+    assert.ok(notes.some((n) => /^Police on .*dark\?.*Lights/.test(n)), notes.join(' | '));
+    assert.ok(x.log.lines.some((l) => /show police: .*sides by the body controller's outputs.*out\.L \d+ ok/.test(l)), x.log.lines.join('\n'));
+    // seen lit by a person: first of all ways, nothing read, no question
+    const y = rigAndRunner({ outs: {}, leds: LEDS }), ny = [];
+    y.r.on('change', () => ny.push(y.r.note));
+    await y.r.play(POLICE, rig, { seconds: 5, hold: Object.assign({}, C.ledSides(G05), { outs: OUTS(true), first: true }) });
+    assert.ok(/^LlLlRr/.test(outs(y.d.sent)) && !y.d.sent.some((q) => q[1] === 0x22 || q[0] !== 0x40), y.d.sent.map(hex).join(' | '));
+    assert.ok(ny.indexOf('Police on') >= 0 && !ny.some((n) => /dark/.test(n)));
+});
+
+test('runner: the outputs behind the headlamps\' ways: a LED not found, refused, or a hold refused goes on with them, still a side at a time', async () => {
+    const sides = Object.assign({}, C.ledSides(G05), { outs: OUTS(false), first: false });
+    // the LED way works: the outputs stay alone
+    const a = rigAndRunner({ outs: {}, leds: LEDS }), rig = FX.rigOf(a.lamps, {});
+    await a.r.play(POLICE, rig, { seconds: 6, hold: sides });
+    assert.ok(/^BLLRR/.test(flashes(a.d.sent)) && outs(a.d.sent) === '');
+    // the LEDs do not read
+    const b = rigAndRunner({ outs: {} });
+    await b.r.play(POLICE, rig, { seconds: 6, hold: sides });
+    assert.ok(/^LlLlRr/.test(outs(b.d.sent)) && flashes(b.d.sent) === '', b.d.sent.map(hex).join(' | '));
+    assert.ok(b.log.lines.some((l) => /did not read.*outputs instead/.test(l)));
+    // the headlamp refuses its LED: one flash lost, then the outputs
+    const c = rigAndRunner({ outs: {}, leds: LEDS, refuse: (t, sid, d) => (sid === 0x31 && d[0] === 0x01 ? 0x22 : null) });
+    await c.r.play(POLICE, rig, { seconds: 8, hold: sides });
+    assert.strictEqual(flashes(c.d.sent), 'BL'); assert.ok(/^LlRrRr/.test(outs(c.d.sent)), outs(c.d.sent));
+    // a hold refused: the same frame already goes to the output
+    const e = rigAndRunner({ outs: {}, ids: FLM01_IDS, channels: HELD, refuse: (t, sid, d) => (sid === 0x31 && d[0] === 0x01 ? 0x22 : null) });
+    await e.r.play(POLICE, rig, { seconds: 6, hold: { kind: 'flm01', n: 12, outs: OUTS(false), first: false } });
+    assert.ok(/^LlLlRr/.test(outs(e.d.sent)) && flashes(e.d.sent) === '', outs(e.d.sent) + ' ' + flashes(e.d.sent));
+});
+
+test('runner: outputs that fail: not switched on or refused goes to both sides; no answer is given back at once; no give-back ends the show', async () => {
+    const isOut = (sid, d, ctl) => sid === 0x2F && d[2] === ctl, hold = BY_OUTS(false), both = (d) => /^B{4,}$/.test(flashes(d.sent));
+    // told on, reads off
+    const a = rigAndRunner({ outs: { deaf: true } }), rig = FX.rigOf(a.lamps, {}), sa = [];
+    a.r.on('outs', (o) => sa.push(o));
+    await a.r.play(POLICE, rig, { seconds: 5, hold });
+    assert.strictEqual(outs(a.d.sent), 'Lll', 'the right one was never asked'); assert.ok(both(a.d));
+    assert.ok(sa.length === 1 && sa[0].key === '0F2680' && /did not switch on: left 0, right 0/.test(sa[0].failed), JSON.stringify(sa));
+    assert.ok(a.log.lines.some((l) => /both sides flash together/.test(l)));
+    // refused
+    const b = rigAndRunner({ outs: {}, refuse: (t, sid, d) => (isOut(sid, d, 3) ? 0x31 : null) }), sb = [];
+    b.r.on('outs', (o) => sb.push(o));
+    await b.r.play(POLICE, rig, { seconds: 5, hold });
+    assert.strictEqual(outs(b.d.sent).replace(/[lr]/g, ''), 'L', 'asked once'); assert.ok(both(b.d) && /NRC 31/.test(sb[0].failed));
+    // switched on, but the answer got lost: given back at once, twice so and both sides flash; nothing is kept against it
+    const c = rigAndRunner({ outs: {} }), sc = [], cp = c.d.physical;
+    c.d.physical = function (t, sid, d) { return cp.apply(this, arguments).then((r) => (isOut(sid, d, 3) ? null : r)); };
+    c.r.on('outs', (o) => sc.push(o));
+    await c.r.play(POLICE, rig, { seconds: 6, hold });
+    assert.ok(/^LlLl/.test(outs(c.d.sent)) && outs(c.d.sent).replace(/[lr]/g, '') === 'LL' && both(c.d), outs(c.d.sent));
+    assert.strictEqual(sc.length, 0);
+    // the give-back never confirmed: asked OFF_TRIES times, then the show ends and the session is left
+    const e = rigAndRunner({ outs: {}, refuse: (t, sid, d) => (isOut(sid, d, 0) ? 0x22 : null) });
+    await e.r.play(POLICE, rig, { seconds: 30, hold });
+    assert.ok(/did not go back: NRC 22/.test(e.r.note), e.r.note);
+    assert.strictEqual(outs(e.d.sent), 'L' + 'l'.repeat(2 * RunnerMod.OFF_TRIES), 'one flash, then only giving back');
+    assert.strictEqual(e.d.sent.map(hex).pop(), '40 10 01'); assert.deepStrictEqual(e.d.out, { 7: 0, 8: 0 });
+    // the session over already (NRC 7F): the output went back with it, no more asking
+    const f = rigAndRunner({ outs: {}, refuse: (t, sid, d) => (isOut(sid, d, 0) ? 0x7F : null) });
+    await f.r.play(POLICE, rig, { seconds: 4, hold });
+    assert.ok(/^LlLl/.test(outs(f.d.sent)), outs(f.d.sent));
+    // Stop, and losing P, with an output on: given back before the session is left
+    for (const how of ['stop', 'guard']) {
+        const g = rigAndRunner({ outs: {} }), gp = g.d.physical;
+        g.d.physical = function (t, sid, d) { if (isOut(sid, d, 3)) { if (how === 'stop') g.r.stop(); else g.g.no = 'Select P'; } return gp.apply(this, arguments); };
+        await g.r.play(POLICE, rig, { seconds: 30, hold });
+        assert.ok(/^Ll+r?$/.test(outs(g.d.sent)), how + ' ' + outs(g.d.sent));
+        assert.deepStrictEqual(g.d.out, { 7: 0, 8: 0 }); assert.strictEqual(g.d.sent.map(hex).pop(), '40 10 01');
+    }
+    // the car no longer in P between the frame's start and the output's turn (the low beam's request in between): not switched on
+    const n = rigAndRunner({ outs: {} }), np = n.d.physical;
+    n.d.physical = function (t, sid, d) { if (sid === 0x2E && n.d.outLog.length) n.g.no = 'Select P'; return np.apply(this, arguments); };
+    await n.r.play(POLICE, rig, { seconds: 30, hold });
+    const asked = n.d.sent.map(hex), k = asked.lastIndexOf('40 2F E3 B5 03 07 01') > asked.lastIndexOf('40 2F E3 B5 03 08 01') ? asked.lastIndexOf('40 2F E3 B5 03 07 01') : asked.lastIndexOf('40 2F E3 B5 03 08 01');
+    const lowAfter = asked.findIndex((q, i) => i > asked.indexOf('40 2F E3 B5 03 07 01') && q === '40 2E D5 42 00 03 00 C8');
+    assert.ok(lowAfter > 0 && k < lowAfter && /Select P/.test(n.r.note), asked.join(' | '));
+    // track mode: never, whatever is handed in
+    const t = rigAndRunner({ outs: {} });
+    await t.r.play(POLICE, FX.rigOf(t.lamps, allSeen(t.lamps), true), { mode: 'track', seconds: 5, hold: BY_OUTS(true) });
+    assert.ok(both(t.d) && !t.d.sent.some((q) => q[1] === 0x2F));
+});
+
+test('runner: testing an output: 2 s on, read once, given back; without an answer too; a crash with one on is recovered without a scan', async () => {
+    const x = rigAndRunner({ outs: {} }), l = x.lamps.find((q) => q.id === 'out.R');
+    await x.r.test(l, {});
+    assert.deepStrictEqual(x.d.sent.map(hex), ['40 10 03', '40 2F E3 B5 03 08 01', '40 22 E3 B9', '40 2F E3 B5 00 08 00', '40 10 01']);
+    const on = x.d.outLog[0], off = x.d.outLog[1];
+    assert.ok(off.t - on.t >= 2000 && off.t - on.t < 2700, 'lit ' + (off.t - on.t));
+    assert.ok(x.log.lines.some((q) => /test out\.R: high beam outputs left 0, right 1/.test(q)), x.log.lines.join('\n'));
+    // the car's own high beam: what the outputs do with it goes into the log too
+    const h = rigAndRunner({ outs: {} });
+    await h.r.test(h.lamps.find((q) => q.id === 'fn.high'), {});
+    assert.ok(h.log.lines.some((q) => /test fn\.high: high beam outputs left 0, right 0/.test(q)));
+    const y = rigAndRunner({ outs: {} }), yp = y.d.physical;
+    y.d.physical = function (t, sid, d) { return yp.apply(this, arguments).then((r) => (sid === 0x2F && d[2] === 3 ? null : r)); };
+    await y.r.test(l, {});
+    assert.ok(/no answer/.test(y.r.note)); assert.deepStrictEqual(y.d.sent.map(hex).slice(-2), ['40 2F E3 B5 00 08 00', '40 10 01']);
+    // the marker of a show names both; a restart gives them back first, whether the units are known or not
+    const z = rigAndRunner({ outs: {} }), marks = [], m = z.store.marker;
+    z.store.marker = function (v) { if (v) marks.push(v); return m.apply(this, arguments); };
+    await z.r.play(POLICE, FX.rigOf(z.lamps, {}), { seconds: 2, hold: BY_OUTS(false) });
+    assert.ok(marks[0].lamps.indexOf('out.L') >= 0 && marks[0].lamps.indexOf('out.R') >= 0, JSON.stringify(marks[0]));
+    await z.store.marker(marks[0]); z.d.sent.splice(0);
+    assert.strictEqual(await z.r.recover({}), true);
+    assert.deepStrictEqual(z.d.sent.map(hex), ['40 2F E3 B5 00 07 00', '40 2F E3 B5 00 08 00', '40 10 01']);
+});
+
+test('scan: the body controller\'s high beam outputs are read; another layout or a refusal keeps them out, no answer does not', async () => {
+    const one = async (o) => { const c = F.clock(), d = F.diag(Object.assign({ clock: c }, o)), log = F.log(), s = await scan(new Link({ diag: d, log, now: c.now }), log); return { s, d, log }; };
+    const ok = await one({ outs: {} });
+    assert.strictEqual(ok.s.outRead, null); assert.ok(ok.d.sent.every((q) => q[1] === 0x22), 'reads only');
+    assert.ok(ok.log.lines.some((l) => /high beam outputs: left 0, right 0/.test(l)));
+    assert.ok(/unexpected reading/.test((await one({})).s.outRead));
+    assert.ok(/NRC 31/.test((await one({ refuse: (a, sid, d) => (d[0] === 0xE3 ? 0x31 : null) })).s.outRead));
+    assert.strictEqual((await one({ silent: (a, sid, d) => d[0] === 0xE3 })).s.outRead, null);
+});
+
 test('runner: a strobe flash is timed by the body controller: 100 ms lit, the next one a frame later, no extra wait', async () => {
     const x = rigAndRunner({ cost: 150 }), seen = [];
     const physical = x.d.physical;
@@ -502,6 +668,8 @@ test('store: results, prefs and the marker survive a restart; welcome reads are 
     const c = new Store(dir, log);
     assert.strictEqual(c.leds('x/y').L[0].ch, 4); assert.strictEqual(c.leds('other'), null, 'other headlamps');
     c.setLeds(null); assert.strictEqual(new Store(dir, log).leds('x/y'), null, 'forgotten');
+    c.setOuts({ key: '0F2680', failed: 'why' }); assert.strictEqual(new Store(dir, log).outsFailed('0F2680'), 'why'); assert.strictEqual(c.outsFailed('other'), null);
+    c.setOuts(null); assert.strictEqual(new Store(dir, log).outsFailed('0F2680'), null);
     c.setPrefs({ effect: 'double' }); assert.strictEqual(new Store(dir, log).prefs().effect, 'police', 'Double flash is Police now');
     assert.strictEqual(b.prefs().effect, 'police'); assert.strictEqual(b.prefs().pwm, 80); assert.strictEqual(b.prefs().speed, 'normal');
     assert.deepStrictEqual((await b.marker()).addrs, [0x40]);

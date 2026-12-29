@@ -1,5 +1,41 @@
 # Status
 
+## 0.6.0 (December 2026): the left and the right high beam through the body controller
+
+The owner, 2026-12-29: the car has Chinese aftermarket headlamps, and BimmerLight's Police flashed them a side at a time.
+0.5.0 reaches a side only through a headlamp unit it knows, so headlamps of another make may leave Police on both sides.
+Asked whether Ogni may switch the left and the right high beam separately through the body controller: "Разрешаю".
+
+- What 0.5.0's notes had wrong: the body controller's timed high beam function is one for both sides, but the BDC_G05
+  also has an output of its own for each side (07 left, 08 right). BimmerLight drives such outputs; whether it did so on
+  this car, or went through the headlamps, is not known.
+- New way to a side: `2F E3B5 03 <07 | 08> 01` switches that side's output on, `2F E3B5 00 <07 | 08> 00` gives it back to
+  the car. Two requests a flash, lit about 280 ms at 200 ms a request, like the LED way.
+- When it is used, parked shows only: where the headlamps give no side (units Ogni does not know, or none answering);
+  when their own way fails (no LED found, the LED or the hold refused); and before any other way once a person marked both
+  sides Lit on Lights. One side marked Nothing or Odd: never. The "whole headlamp" setting still comes first.
+- Two new lamps on Lights, under High beam: **High beam left (own output)** and **High beam right (own output)**. They
+  are for the strobes' sides; no effect picks them itself.
+- These outputs have no timer in the unit, unlike every other lamp request. So each flash is given back at once and asked
+  again (four times) until the body controller confirms it; without that the show ends and the session is left. A request
+  without an answer is treated as lit and given back. The guard is asked once more right before an output goes on. The
+  run marker names both, and the next start gives them back. Should Ogni hang in the middle of a flash, the lamp can stay
+  on for a few seconds, until the body controller leaves the session by itself.
+- The first flash of each side is checked with the outputs' reading (`22 E3B9`) until a person has seen both lit: an
+  output that did not switch on, or a refusal, sends the show to both sides together and is kept until the next scan. The
+  reading cannot tell whether a lamp hangs on that output, so the note asks: "dark? Test High beam left on Lights".
+- `permitted()` allows four more requests and one more read, all at the body controller (0x40), and nothing else of
+  service 2F. The scan reads the outputs once. Testing High beam or one of its sides writes what the outputs did into
+  the log: with the car's own high beam on, that tells how these headlamps are wired.
+- The Car page's line says which way is in use. The demo has a switch for the headlamps (BMW's LED, another make, no
+  side), and compares the Lights page with 0.5.0's.
+- Bench: `node test/run_all.js` passes; new tests go through every `2F` request there is, Police on the outputs, the way
+  from each headlamp failure to them, every failure of their own (not switched on, refused, no answer, not given back,
+  the session gone, Stop, P lost), lamp tests, recovery after a crash, the scan, and end to end through the built app.
+- Not known until the car runs it: whether these outputs light these headlamps at all (on a G21 with BMW's own LED
+  headlamps they lit nothing); whether the body controller takes `2F E3B5` from the head unit; whether the low beam stays
+  on meanwhile; whether a Check Control message appears. Nothing of 0.5.0 has been seen on the car yet either.
+
 ## 0.5.0 (December 2026): Police two left, two right, over the low beam, on FLM02 headlamps too
 
 The owner, 2026-12-29: the lights do not do what they should. With BimmerLight on this car they could switch on Police:

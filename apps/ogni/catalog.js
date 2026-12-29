@@ -16,6 +16,8 @@
  *           Channel 0 is every LED of that headlamp.
  *   'rfn'   rear light function (RLM2, 0x17 / 0x1A / 0x1C / 0x1E): 2E A83B <function> <seconds>; 0 = off
  *   'rch'   rear light channel (RLM_1): 2E D6DA <channel> <seconds> <PWM %>; 0 seconds = off
+ *   'out'   the body controller's own output for the left / the right high beam (BDC_G05 only): 2F E3B5 03 <output> 01
+ *           switches it on, 2F E3B5 00 <output> 00 gives it back to the car. NO time limit in the unit: see below
  *
  * A headlamp held at its own lights (HOLD): on cars whose headlamps are FLM01 or FLE units (not driven channel by
  * channel here), the headlamp's channels are read (22 D667 / 22 D631: per channel the current in 10 mA and the PWM %)
@@ -30,6 +32,14 @@
  * controller lights the high beam; what lights up is the high beam (highLeds), and it is never driven brighter than it
  * was then. The other LEDs are left to the car, so its low beam stays. The reading's layout: Light Show and
  * idrive7-apps (MIT); a G20's readings (bimmerlight-visualizer, MIT).
+ *
+ * A side of its own from the body controller (OUT, 0.6.0): the BDC_G05 has an output each for the left (07) and the
+ * right (08) high beam. Service 2F is allowed for these two outputs alone, on and given back, nothing else of it (the
+ * owner's word, 2026-12-29). The unit does not time them: the runner gives each one back after its flash and asks again
+ * until the body controller confirms it, and an output also goes back by itself when the unit leaves the extended
+ * session, seconds after the last request, should the app stop. 22 E3B9 reads what the outputs do (a spare byte, then
+ * one per output). Whether they reach the lamps depends on the headlamps: on a G21 with BMW's own LED headlamps they
+ * light nothing. Numbers and layout: idrive7-apps (apps/ambient_config/strobe.js, MIT).
  */
 
 const BDC = 0x40;
@@ -115,6 +125,13 @@ const LED_STRIDE = 5;
 const LED_RISE = 10;
 const MAX_CUR = 150;               // 1500 mA in 10 mA steps: the most any headlamp channel is described with
 
+/* The body controller's outputs for the high beam, a side each (see the top): only the BDC_G05 numbers them so. */
+const OUT_INDEX = '0F2680';
+const OUT = { L: 0x07, R: 0x08 };
+const OUT_READ = [0xE3, 0xB9], OUT_SET = [0xE3, 0xB5];
+const OUT_REPLY = 68;              // 62 E3 B9, a spare byte, 64 outputs: a reply of another length numbers them otherwise
+const OUT_ON = 0x03, OUT_BACK = 0x00;      // shortTermAdjustment, returnControlToECU
+
 /* RLM2 functions (TAB_RLM_LICHTFUNKTIONEN). */
 const RFN = {
     0x00: { key: 'tail', label: 'tail light', colour: RED },
@@ -155,6 +172,16 @@ function rlmSpots(addr, colour) {
 }
 
 /**
+ * The body controller's own output for one side's high beam as a lamp. Not showable: an effect never picks it, only
+ * the strobes' sides use it (runner.js), parked.
+ */
+function outLamp(side) {
+    return { id: 'out.' + side, kind: 'out', addr: BDC, item: OUT[side], key: 'high', side: side, zone: 'front', unit: 'BDC_G05', support: 'data',
+        label: 'High beam ' + (side === 'L' ? 'left' : 'right') + ' (own output)', step: 200, selfOff: false, showable: false,
+        spots: FN.high.spots.filter((s) => (s[0] < 0.5) === (side === 'L')) };
+}
+
+/**
  * Every lamp the found units offer. units: [{ addr, index, name, kind, support, channels }] (unitFor's results).
  */
 function lampsFor(units) {
@@ -165,6 +192,8 @@ function lampsFor(units) {
                 const f = FN[key];
                 out.push({ id: 'fn.' + key, kind: 'fn', addr: u.addr, item: f.id, key: key, side: f.side, zone: f.zone, label: f.label,
                     unit: u.name, support: u.support, spots: f.spots, step: 30, selfOff: true, showable: FN_TEST_ONLY.indexOf(key) < 0 });
+                // right after the high beam: its two sides
+                if (key === 'high' && u.index === OUT_INDEX) out.push(outLamp('L'), outLamp('R'));
             });
         } else if (u.kind === 'flm') {
             const side = u.addr === FLM.L ? 'L' : 'R', n = u.channels || 15;
@@ -207,6 +236,7 @@ function onRequest(lamp, ms, pwm) {
     if (lamp.kind === 'flm') return { addr: lamp.addr, sid: 0x31, data: [0x01, 0xA5, 0x4B, lamp.item, p, seconds(ms)] };
     if (lamp.kind === 'rfn') return { addr: lamp.addr, sid: 0x2E, data: [0xA8, 0x3B, lamp.item, seconds(ms)] };
     if (lamp.kind === 'rch') return { addr: lamp.addr, sid: 0x2E, data: [0xD6, 0xDA, lamp.item, seconds(ms), p] };
+    if (lamp.kind === 'out') return { addr: lamp.addr, sid: 0x2F, data: OUT_SET.concat([OUT_ON, lamp.item, 0x01]) };
     throw new Error('unknown lamp kind ' + lamp.kind);
 }
 /** The request that switches lamp off before its time ends. */
@@ -215,6 +245,7 @@ function offRequest(lamp) {
     if (lamp.kind === 'flm') return { addr: lamp.addr, sid: 0x31, data: [0x02, 0xA5, 0x4B] };
     if (lamp.kind === 'rfn') return { addr: lamp.addr, sid: 0x2E, data: [0xA8, 0x3B, lamp.item, 0] };
     if (lamp.kind === 'rch') return { addr: lamp.addr, sid: 0x2E, data: [0xD6, 0xDA, lamp.item, 0, 60] };
+    if (lamp.kind === 'out') return { addr: lamp.addr, sid: 0x2F, data: OUT_SET.concat([OUT_BACK, lamp.item, 0x00]) };
     throw new Error('unknown lamp kind ' + lamp.kind);
 }
 /**
@@ -278,6 +309,17 @@ function pickHigh(left, right, skip) {
     return { L: { ch: a.ch, pwm: a.pwm }, R: { ch: b.ch, pwm: b.pwm } };
 }
 
+/** The body controller has an output for each side's high beam (units: the scan's): { name, key } or null. */
+function outSides(units) {
+    const u = (units || []).find((x) => x.addr === BDC && x.index === OUT_INDEX);
+    return u ? { name: u.name, key: u.index } : null;
+}
+/** The two high beam outputs from the reading (62 E3 B9 ...): { L, R }, 1 = on; null: not this body controller's layout. */
+function outState(uds) {
+    if (!uds || uds.length !== OUT_REPLY || uds[0] !== 0x62 || uds[1] !== OUT_READ[0] || uds[2] !== OUT_READ[1]) return null;
+    return { L: uds[3 + OUT.L], R: uds[3 + OUT.R] };
+}
+
 /** The positive reply's first byte for a request. */
 const positive = (sid) => sid + 0x40;
 
@@ -290,7 +332,7 @@ function permitted(addr, sid, data) {
     const is = (a) => a.length === d.length && a.every((x, i) => x === null || x === d[i]);
     if (sid === 0x22) {
         if (is([0xF1, 0x50])) return light || addr === 0xDF;
-        if (addr === BDC) return is([0xD5, 0x42]);
+        if (addr === BDC) return is([0xD5, 0x42]) || is(OUT_READ);
         // the headlamps' LED channel readings, and their welcome light coding records (reads only)
         // and the held headlamps' channels (FLM01, FLE)
         if (addr === FLM.L || addr === FLM.R) return is(LED_READ) || is([0x30, 0x09]) || is([0x30, 0x0A]) || HOLD_ORDER.some((k) => is(HOLD[k].read));
@@ -300,6 +342,11 @@ function permitted(addr, sid, data) {
     if (sid === 0x10) return is([0x01]) || is([0x03]);
     if (sid === 0x3E) return is([0x00]);
     if (addr === BDC) {
+        // the only 2F there is: the left / the right high beam's output, on or given back to the car
+        if (sid === 0x2F) {
+            return is(OUT_SET.concat([OUT_ON, OUT.L, 0x01])) || is(OUT_SET.concat([OUT_ON, OUT.R, 0x01]))
+                || is(OUT_SET.concat([OUT_BACK, OUT.L, 0x00])) || is(OUT_SET.concat([OUT_BACK, OUT.R, 0x00]));
+        }
         if (sid !== 0x2E || !is([0xD5, 0x42, 0x00, null, null, null])) return false;
         const known = Object.keys(FN).some((k) => FN[k].id === d[3]), ticks = (d[4] << 8) | d[5];
         return known && ticks <= MAX_FN_MS / 10;
@@ -328,5 +375,5 @@ function permitted(addr, sid, data) {
 
 module.exports = { BDC, FLM, RLM, LIGHT_ADDRESSES, UNITS, FN, FN_COMMON, FN_TEST_ONLY, TRACK_LAMPS, RFN, MAX_FN_MS, MAX_SECONDS,
     HOLD, HOLD_ORDER, MAX_CUR, unitFor, otherName, lampsFor, onRequest, offRequest, holdChannels, holdRequest, releaseRequest,
-    LED_READ, ledSides, ledReading, highLeds, pickHigh,
+    LED_READ, ledSides, ledReading, highLeds, pickHigh, OUT_READ, outLamp, outSides, outState,
     positive, permitted, indexHex, hex2, seconds };

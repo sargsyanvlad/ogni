@@ -15,10 +15,19 @@ Built and tested on the bench only. Never write "works" about the car: "passes o
 
 ## Hard rules (do not relax without the owner's say-so)
 - `catalog.permitted()` is the only gate for what leaves the app; `uds.js` checks it on every request. Never widen it to
-  coding writes (`2E 3xxx`), session 0x41, `27`, `11`, `14`, `28`, `2F` or units other than the light units.
+  coding writes (`2E 3xxx`), session 0x41, `27`, `11`, `14`, `28`, any `2F` but the
+  two high beam outputs below, or units other than the light units.
 - Ogni never writes coding. The welcome light is exported for BimmerCode / E-Sys.
-- Every lamp request has a finite time in the unit (functions <= 2 s, FLM/RLM <= 5 s). A run always ends with the
-  lamps off and `10 01`, and writes / clears the run marker (`runner.js`).
+- Every lamp request has a finite time in the unit (functions <= 2 s, FLM/RLM <= 5 s); the headlamp hold and the two
+  outputs below are the only exceptions. A run always ends with the lamps off and `10 01`, and writes / clears the run
+  marker (`runner.js`).
+- The body controller's outputs for the left and the right high beam (0.6.0, the owner's word of 2026-12-29: "Разрешаю",
+  asked whether Ogni may switch the left and the right high beam separately through the body controller): `2F E3B5` on a
+  BDC_G05 only, outputs 07 and 08 only, on (`03 <output> 01`) and given back (`00 <output> 00`); no other output, no
+  forcing one off. The unit does not time them: each flash is given back at once and asked again until confirmed, no
+  confirmation ends the show and the session, the guard is asked right before each one goes on, and the marker names
+  them for `recover()`. Parked only (shows and lamp tests), never in track mode, never in an effect's own lamps. A first
+  flash nobody has seen lit is checked with `22 E3B9`.
 - The headlamp hold (0.4.0, the owner's ask of 2026-12-04: low beam on, three high beam flashes left, three right):
   `31 01 3000` to an FLM01 / FLE headlamp with exactly the channel values just read (`22 D667` / `22 D631`), never
   higher, at most 1500 mA / 100 % per channel in `permitted()`; let go with `31 02 3000` and `10 01`. It has no timer
@@ -27,8 +36,8 @@ Built and tested on the bench only. Never write "works" about the car: "passes o
 - A side's flash on FLM02-family headlamps (0.5.0, the owner's ask of 2026-12-29: Police as BimmerLight does it, low beam
   on, two high beam flashes left, two right): `31 01 A54B` on the one LED channel the headlamp itself showed rising with
   the high beam (`22 D6DB` read before and with it), never brighter than read then, each flash stopped with `31 02 A54B`
-  and at most 1 s in the unit. Never guess a channel: none found, both sides flash and the app says why. Every LED of a side (channel
-  0) only with both "every LED" lamps marked Lit: by the `wholelamp` setting, or when no channel was found. Parked shows
+  and at most 1 s in the unit. Never guess a channel: none found, the outputs above
+  take over, else both sides flash, and the app says why. Every LED of a side (channel 0) only with both "every LED" lamps marked Lit: by the `wholelamp` setting, or when no channel was found. Parked shows
   only, never in track mode.
 - The low beam under a show (`fn.low`, effects with `low: true`): parked shows only, 2 s a request, off at the end.
 - Lighting needs the Guard: allowed setting, P, a fresh speed of 0, the link, no Stop all. Reads (scan, welcome) do not.

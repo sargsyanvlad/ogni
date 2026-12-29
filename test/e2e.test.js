@@ -1,6 +1,7 @@
 'use strict';
 // The whole built app in the kit's stub head unit, with a fake TASU behind the kit's real Diag: scan, test two lamps,
-// play a show and stop it, Police a side at a time by the headlamps' own LED, read the welcome light, export it over the phone API. Every request that reaches the fake
+// play a show and stop it, Police a side at a time by the headlamps' own LED and by the body controller's outputs, read
+// the welcome light, export it over the phone API. Every request that reaches the fake
 // car is checked against Ogni's own list, and the car's lamps must be given back at the end.
 const assert = require('assert');
 const fs = require('fs');
@@ -37,14 +38,22 @@ test('scan, test, show, stop, welcome read and export, end to end through the ap
     // the headlamps' LEDs (22 D6DB, 15 channels of 5 bytes): channel 4 lights while the body controller's high beam does
     let highUntil = 0;
     const leds = () => { const r = []; for (let ch = 1; ch <= 15; ch++) r.push(ch === 4 && Date.now() < highUntil ? 90 : 0, 3, 0xE8, 9, 1); return r; };
+    // the body controller's two high beam outputs (22 E3B9: a spare byte, then one per output; 2F E3B5)
+    const out = { 7: 0, 8: 0 };
     const frame = (ecu, uds) => [0, 0, 0, 0, 0, 0, ecu, 0, 0].concat(uds);
     const answer = (target, sid, d) => {
         if (sid === 0x22 && d[0] === 0xF1 && d[1] === 0x50) return IDS.has(target) ? [0x62, 0xF1, 0x50].concat(IDS.get(target)) : null;
         if (sid === 0x22 && d[0] === 0x30) return [0x62, 0x30, d[1]].concat(d[1] === 0x09 ? welcome.slice(0, 252) : welcome.slice(252));
         if (sid === 0x22 && d[0] === 0xD6 && d[1] === 0xDB) return [0x62, 0xD6, 0xDB].concat(leds());
+        if (sid === 0x22 && d[0] === 0xE3 && target === 0x40) return [0x62, 0xE3, 0xB9, 0].concat(Array.from({ length: 64 }, (v, i) => out[i + 1] || 0));
         if (sid === 0x22) return [0x62, d[0], d[1], 0, 0];
+        if (sid === 0x2F && target === 0x40) {
+            if (!sessions.has(target)) return [0x7F, 0x2F, 0x7F];
+            out[d[3]] = d[2] === 0x03 ? d[4] : 0;
+            return [0x6F, 0xE3, 0xB5, d[2], d[3]];
+        }
         if (sid === 0x2E && d[3] === 0x05 && sessions.has(target)) highUntil = Date.now() + ((d[4] << 8) | d[5]) * 10;
-        if (sid === 0x10) { if (d[0] === 0x03) sessions.add(target); else sessions.delete(target); return [0x50, d[0], 0, 0x32, 1, 0xF4]; }
+        if (sid === 0x10) { if (d[0] === 0x03) sessions.add(target); else { sessions.delete(target); if (target === 0x40) out[7] = out[8] = 0; } return [0x50, d[0], 0, 0x32, 1, 0xF4]; }
         if (sid === 0x3E) return [0x7E, 0];
         if (sid === 0x2E) return sessions.has(target) ? [0x6E, d[0], d[1]] : [0x7F, 0x2E, 0x7F];
         if (sid === 0x31) return sessions.has(target) ? [0x71].concat(d.slice(0, 3)) : [0x7F, 0x31, 0x7F];
@@ -111,6 +120,28 @@ test('scan, test, show, stop, welcome read and export, end to end through the ap
         assert.ok(car.some((q) => q[0] === 0x40 && q[1] === 0x2E && q[5] === 0x03 && q[7] === 0xC8), 'the low beam on');
         assert.strictEqual(app.state().scan.sides.text, 'Headlamps FLM02X: a side at a time, LED 4 / 4');
         assert.strictEqual(sessions.size, 0, 'every unit left the session after Police');
+        // the body controller's own outputs, one for each side's high beam: seen lit, Police takes them before the LEDs
+        assert.ok(!car.some((q) => q[1] === 0x2F), 'not touched while the LEDs do it');
+        for (const id of ['out.L', 'out.R']) {
+            app.runner.restUntil = 0;
+            assert.strictEqual((await app.act('test', { id })).ok, true, id);
+            await until(() => app.state().ask && app.state().ask.id === id, 5000, 'the question after testing ' + id);
+            assert.deepStrictEqual(out, { 7: 0, 8: 0 }, 'given back after the test');
+            await app.act('mark', { id, r: 'seen' });
+        }
+        assert.strictEqual(app.state().scan.sides.text, 'High beam a side at a time: body controller, seen lit');
+        car.splice(0);
+        const fired = () => car.filter((q) => q[1] === 0x2F && q[4] === 0x03).map((q) => (q[5] === 7 ? 'L' : 'R')).join('');
+        assert.strictEqual((await app.act('start', { effect: 'police', seconds: 15 })).ok, true);
+        await until(() => fired().length >= 5, 9000, 'five flashes on the outputs');
+        await app.act('stop', {});
+        await until(() => app.state().running === null, 5000, 'Police on the outputs stopped');
+        assert.strictEqual(fired().slice(0, 5), 'LLRRL');
+        assert.ok(!car.some((q) => q[0] !== 0x40), 'the headlamps left alone');
+        assert.deepStrictEqual(out, { 7: 0, 8: 0 }); assert.strictEqual(sessions.size, 0, 'the session left');
+        // one of them marked as doing nothing: back to the LEDs
+        await app.act('mark', { id: 'out.R', r: 'none' });
+        assert.strictEqual(app.state().scan.sides.text, 'Headlamps FLM02X: a side at a time, LED 4 / 4');
         // welcome light: reads only, a backup kept, the export over the phone API
         assert.strictEqual((await app.act('welcomeread', {})).ok, true);
         assert.strictEqual(app.state().welcome.L.seqs, 2);

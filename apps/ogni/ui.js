@@ -255,7 +255,7 @@ function pageLights(cv, t, v, a) {
         const i = from + k, y = 86 + k * rh, on = i === sel;
         if (on) { cv.roundRect(36, y, 796, rh - 4, 8, withAlpha(RED, 0.14)); cv.fillRect(36, y + 8, 4, rh - 20, RED); }
         cv.text(fitText(cv, l.label, 21, 440), 54, y + 29, 21, t.text, { font: on ? 'bold' : 'label' });
-        cv.text(fitText(cv, l.unit + (l.showable ? '' : ' · test only'), 16, 170), 510, y + 28, 16, t.dim);
+        cv.text(fitText(cv, l.unit + (l.showable ? '' : l.kind === 'out' ? ' · strobes' : ' · test only'), 16, 170), 510, y + 28, 16, t.dim);
         const r = l.result, c = r === 'seen' ? OK : r ? WARN : t.dim;
         const tag = r === 'seen' ? 'lit' : r === 'none' ? 'nothing' : r === 'noise' ? 'odd' : 'not tested';
         cv.roundRect(700, y + 10, 118, 26, 13, withAlpha(c, 0.14));
@@ -273,7 +273,7 @@ function pageLights(cv, t, v, a) {
     cv.text(fitText(cv, l.label, 26, 500), 1066, 112, 26, t.text, { font: 'bold' });
     cv.text(l.unit + (l.support === 'car' ? ' · driven on a car before' : ' · from BMW data, not yet on a car'), 1066, 142, 17, t.dim);
     wrap(cv, 'Test lights this one lamp for 2 seconds. Watch the car, then say what you saw. ' +
-        (l.kind === 'fn' ? 'The body controller\'s functions join the shows unless marked "Nothing".' : 'LED channels and rear lights join the shows only once seen lit.'),
+        (l.kind === 'out' ? 'Both sides seen lit: the strobes flash left and right with them. One marked "Nothing": never.' : l.kind === 'fn' ? 'The body controller\'s functions join the shows unless marked "Nothing".' : 'LED channels and rear lights join the shows only once seen lit.'),
         1066, 180, 490, 17, 23, t.dim, 4);
     if (v.ask && v.ask.id === l.id) {
         cv.text('What did you see?', 1066, 300, 22, RED, { font: 'bold' });

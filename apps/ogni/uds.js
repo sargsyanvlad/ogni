@@ -13,7 +13,7 @@
  */
 const C = require('./catalog');
 
-const ECHO = { 0x10: 1, 0x22: 2, 0x2E: 2, 0x31: 3, 0x3E: 1 };
+const ECHO = { 0x10: 1, 0x22: 2, 0x2E: 2, 0x2F: 2, 0x31: 3, 0x3E: 1 };
 const NRC = {
     0x10: 'general reject', 0x11: 'service not supported', 0x12: 'sub-function not supported', 0x13: 'wrong length',
     0x21: 'busy, repeat', 0x22: 'conditions not correct', 0x24: 'request sequence error', 0x31: 'out of range',

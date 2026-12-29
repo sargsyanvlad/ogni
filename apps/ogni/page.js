@@ -120,7 +120,7 @@ function render(){
  document.querySelectorAll('.seg').forEach((s)=>s.querySelectorAll('button').forEach((b)=>b.classList.toggle('on',String(prefs[s.dataset.k])===b.dataset.v)));
  $('start').disabled=!!run||!!why;$('stop').disabled=!run;
  const lit=new Set(S.lit||[]);
- $('lamps').innerHTML=S.lamps.length?S.lamps.map((l)=>'<div class="row'+(lit.has(l.id)?' lit':'')+'"><div class="t">'+esc(l.label)+'<small>'+esc(l.unit)+(l.showable?'':' · test only')+'</small></div><span class="tag '+esc(l.result||'')+'">'+esc(l.result||'not tested')+'</span><button class="b" data-t="'+esc(l.id)+'"'+(run||S.testWhy?' disabled':'')+'>Test</button></div>').join(''):'<p class="note">No light unit found yet: open Car and scan.</p>';
+ $('lamps').innerHTML=S.lamps.length?S.lamps.map((l)=>'<div class="row'+(lit.has(l.id)?' lit':'')+'"><div class="t">'+esc(l.label)+'<small>'+esc(l.unit)+(l.showable?'':l.kind==='out'?' · strobes':' · test only')+'</small></div><span class="tag '+esc(l.result||'')+'">'+esc(l.result||'not tested')+'</span><button class="b" data-t="'+esc(l.id)+'"'+(run||S.testWhy?' disabled':'')+'>Test</button></div>').join(''):'<p class="note">No light unit found yet: open Car and scan.</p>';
  $('lamps').querySelectorAll('[data-t]').forEach((b)=>b.onclick=()=>act('test',{id:b.dataset.t}));
  const a=S.ask;
  $('ask').innerHTML=a?'<div class="ask"><b>What did you see? '+esc(a.label)+'</b><div class="grid" style="margin-top:10px"><button class="b ok" data-r="seen">Lit</button><button class="b" data-r="none">Nothing</button><button class="b dim" data-r="noise">Odd / noise</button></div></div>':'';
